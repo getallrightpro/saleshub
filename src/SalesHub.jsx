@@ -229,7 +229,19 @@ const AVL_STATUS = [
   { id:"심사중",  label:"심사중",  color:"#D97706", bg:"rgba(217,119,6,0.10)"   },
   { id:"등록완료",label:"등록완료",color:"#16A34A", bg:"rgba(22,163,74,0.10)"   },
 ];
-const STAGE_MAP = Object.fromEntries(STAGES.map(s=>[s.id,s]));
+// ─── 신사업 개발(사업 검토) 트랙 — 수주 영업과 단계·합계를 분리 ───────────────
+const DEV_STAGES = [
+  { id:"사전검토",        label:"사전검토 (시장·기술)", prob:0, color:"#6B7280" },
+  { id:"사업검토",        label:"사업검토 (타당성)",    prob:0, color:"#2563EB" },
+  { id:"파트너/고객협의", label:"파트너/고객협의",      prob:0, color:"#7C3AED" },
+  { id:"사업화결정",      label:"사업화 결정 (완료)",   prob:0, color:"#16A34A" },
+  { id:"보류/중단",       label:"보류/중단",            prob:0, color:"#DC2626" },
+];
+const isDev       = (o) => o?.track === "dev";
+const stagesOf    = (o) => isDev(o) ? DEV_STAGES : STAGES;
+const lostStageOf = (o) => isDev(o) ? "보류/중단" : "손실";
+const wonStageOf  = (o) => isDev(o) ? "사업화결정" : "수주확정";
+const STAGE_MAP = Object.fromEntries([...STAGES, ...DEV_STAGES].map(s=>[s.id,s]));
 
 // 구 단계명 → 신 단계명 매핑 (기존 데이터 호환)
 const STAGE_LEGACY_MAP = {
@@ -256,6 +268,14 @@ const STAGE_STRATEGY = {
   "수주확정":       { icon:"🎉", tips:["PO 또는 계약서 수령 및 내부 공유","납기 일정 확정 및 생산/물류팀 전달","첫 납품 품질 확인 철저히","레퍼런스 확보 및 추가 물량 확대 기회 탐색"] },
   "손실":           { icon:"📌", tips:["패인 원인 분석 (가격/기술/납기/경쟁사)","향후 재접촉 가능 시점 평가","경쟁사 선정 이유 파악 및 대응 전략 수립","관계 유지 활동 지속 (정기 연락, 신제품 안내)"] },
 };
+
+Object.assign(STAGE_STRATEGY, {
+  "사전검토":        { icon:"🔎", tips:["시장 규모·성장성과 경쟁 구도 조사","필요 기술·원료·공정 요건 파악","내부 역량·자원 갭 정리","검토를 이어갈지 판단할 기준 설정"] },
+  "사업검토":        { icon:"📊", tips:["수익성·투자비·회수기간 등 사업성 분석","기술·인허가·규제 타당성 확인","핵심 가정과 리스크 정리","내부 보고·의사결정 자료 준비"] },
+  "파트너/고객협의": { icon:"🤝", tips:["후보 파트너·수요처 접촉 및 니즈 확인","역할·수익 배분 등 조건 협의","NDA·MOU 등 문서 검토","협의 결과를 사업성 분석에 반영"] },
+  "사업화결정":      { icon:"✅", tips:["최종 의사결정 결과와 근거 기록","실행 조직·일정·예산 확정","영업/사업부로 인계 계획 수립"] },
+  "보류/중단":       { icon:"⏸", tips:["보류/중단 사유 기록","재개 조건과 재검토 시점 정리","배운 점 공유"] },
+});
 
 const MAJOR_ACT_TYPES = ["방문미팅","화상회의","제안발표","협상미팅","계약서검토"]; // 결과/다음 단계 입력 대상
 const ACT_TYPES = ["방문미팅","전화통화","화상회의","이메일","식사미팅","제안발표","협상미팅","계약서검토","기타"];
@@ -689,11 +709,12 @@ function StakeholderEditor({ stakeholders=[], onChange }) {
   );
 }
 
-function OppFormModal({ opp, clients, onSave, onClose }) {
+function OppFormModal({ opp, clients, onSave, onClose, track }) {
+  const dev = track === "dev" || opp?.track === "dev";
   const blank = {
     name:"", accountId:clients[0]?.id||"", owner:"",
-    businessUnit:BUSINESS_UNITS[0].id, oppType:"일반수주",
-    stage:"리드", value:"", probability:10, closeDate:"",
+    businessUnit:dev?"":BUSINESS_UNITS[0].id, oppType:dev?"":"일반수주", ...(dev?{track:"dev"}:{}),
+    stage:dev?"사전검토":"리드", value:"", probability:dev?0:10, closeDate:"",
     competitors:"", source:"영업팀 발굴", strategyNote:"",
     stakeholders:[], revenueDate:"",
   };
@@ -712,11 +733,11 @@ function OppFormModal({ opp, clients, onSave, onClose }) {
     })();
   },[]);
 
-  return <Modal title={opp?"영업기회 수정":"영업기회 추가"} onClose={onClose}>
+  return <Modal title={dev?(opp?"신사업 개발 과제 수정":"신사업 개발 과제 추가"):(opp?"영업기회 수정":"영업기회 추가")} onClose={onClose}>
     <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:"0 16px" }}>
       {/* 영업기회명 */}
       <div style={{ gridColumn:"1/-1" }}>
-        <Inp label="영업기회명" value={f.name} onChange={s("name")} placeholder="예: 삼성전자 2025 소재 공급"/>
+        <Inp label={dev?"과제명":"영업기회명"} value={f.name} onChange={s("name")} placeholder={dev?"예: 수소 연료전지 소재 사업 검토":"예: 삼성전자 2025 소재 공급"}/>
       </div>
 
       {/* 고객사 */}
@@ -741,6 +762,7 @@ function OppFormModal({ opp, clients, onSave, onClose }) {
         )}
       </div>
 
+      {!dev && <>
       <Sel label="사업부" value={f.businessUnit||BUSINESS_UNITS[0].id} onChange={s("businessUnit")} options={BUSINESS_UNITS.map(b=>({value:b.id,label:b.id}))}/>
 
       {/* 영업기회 유형 */}
@@ -756,13 +778,15 @@ function OppFormModal({ opp, clients, onSave, onClose }) {
         </div>
       </div>
 
-      <Sel label="영업 단계" value={f.stage} onChange={handleStageChange} options={STAGES.map(s=>s.id)}/>
-      <Inp label="확률 (%)" type="number" value={f.probability} onChange={v=>sF(p=>({...p,probability:Number(v)||0}))}/>
-      <Inp label="예상 금액 (원)" type="number" value={f.value} onChange={v=>sF(p=>({...p,value:v.replace(/[^0-9]/g,"")}))} placeholder="숫자만 입력 (예: 100000000)"/>
-      <Inp label="예상 계약일" type="date" value={f.closeDate} onChange={s("closeDate")}/>
-      <Inp label="경쟁사" value={f.competitors||""} onChange={s("competitors")} placeholder="A사, B사"/>
-      <Sel label="영업 소스" value={f.source} onChange={s("source")} options={["영업팀 발굴","인바운드 문의","기존 거래","레퍼런스 소개","전시회 접촉","파트너사 소개"]}/>
-      <Inp label="매출 인식 예정일" type="date" value={f.revenueDate||""} onChange={s("revenueDate")}/>
+      </>}
+
+      <Sel label={dev?"진행 단계":"영업 단계"} value={f.stage} onChange={handleStageChange} options={(dev?DEV_STAGES:STAGES).map(s=>s.id)}/>
+      {!dev && <Inp label="확률 (%)" type="number" value={f.probability} onChange={v=>sF(p=>({...p,probability:Number(v)||0}))}/>}
+      <Inp label={dev?"참고 금액 (원, 선택 · 영업 합계에 미포함)":"예상 금액 (원)"} type="number" value={f.value} onChange={v=>sF(p=>({...p,value:v.replace(/[^0-9]/g,"")}))} placeholder="숫자만 입력 (예: 100000000)"/>
+      <Inp label={dev?"목표 완료일 (선택)":"예상 계약일"} type="date" value={f.closeDate} onChange={s("closeDate")}/>
+      {!dev && <Inp label="경쟁사" value={f.competitors||""} onChange={s("competitors")} placeholder="A사, B사"/>}
+      {!dev && <Sel label="영업 소스" value={f.source} onChange={s("source")} options={["영업팀 발굴","인바운드 문의","기존 거래","레퍼런스 소개","전시회 접촉","파트너사 소개"]}/>}
+      {!dev && <Inp label="매출 인식 예정일" type="date" value={f.revenueDate||""} onChange={s("revenueDate")}/>}
 
       {/* 의사결정 구조 */}
       <div style={{ gridColumn:"1/-1" }}>
@@ -782,7 +806,8 @@ function OppFormModal({ opp, clients, onSave, onClose }) {
         onSave({
           ...f,
           value:        numVal,
-          probability:  Number(f.probability)||0,
+          probability:  dev ? 0 : (Number(f.probability)||0),
+          ...(dev ? { track:"dev" } : {}),
           id:           opp?.id||uid(),
           stageHistory: opp?.stageHistory||[],
           activities:   opp?.activities||[],
@@ -824,15 +849,15 @@ function StageMoveModal({ opp, onSave, onClose }) {
     onSave(newStage, prob, note, lossData);
   };
 
-  return <Modal title="영업 단계 변경" onClose={onClose}>
+  return <Modal title={isDev(opp)?"단계 변경":"영업 단계 변경"} onClose={onClose}>
     <div style={{ marginBottom:20 }}>
       <SL>현재 단계</SL>
       <StagePill stage={opp.stage} size="md"/>
     </div>
-    <Sel label="변경할 단계" value={newStage} onChange={handleStage} options={STAGES.map(s=>s.id)}/>
+    <Sel label="변경할 단계" value={newStage} onChange={handleStage} options={stagesOf(opp).map(s=>s.id)}/>
 
     {!isLoss && <>
-      <Inp label="변경 확률 (%)" type="number" value={prob} onChange={v=>setProb(Number(v))}/>
+      {!isDev(opp) && <Inp label="변경 확률 (%)" type="number" value={prob} onChange={v=>setProb(Number(v))}/>}
       <Inp label="단계 변경 사유 / 메모" value={note} onChange={setNote} multiline placeholder="단계 변경 이유, 이 시점의 상황을 기록하세요"/>
     </>}
 
@@ -1306,9 +1331,12 @@ function KpiGrid({ opp, stageCfg, weighted, onUpdate }) {
     },
   ];
 
+  const shownCells = isDev(opp)
+    ? cells.filter(c=>!["weighted","probability","businessUnit"].includes(c.id)).map(c=>c.id==="value"?{...c,label:"참고 금액"}:c.id==="closeDate"?{...c,label:"목표 완료일"}:c)
+    : cells;
   return (
-    <div style={{ display:"grid", gridTemplateColumns:"repeat(6,1fr)", gap:12 }}>
-      {cells.map(cell=>{
+    <div style={{ display:"grid", gridTemplateColumns:`repeat(${shownCells.length},1fr)`, gap:12 }}>
+      {shownCells.map(cell=>{
         const isBU = cell.id==="businessUnit";
         const buColor = isBU ? BUSINESS_UNITS.find(b=>b.id===opp.businessUnit)?.color : null;
         return (
@@ -1447,7 +1475,7 @@ function LossLessonEditor({ opp, onUpdate }) {
 }
 
 // ── Opportunity Detail Page ───────────────────────────────────────────────────
-function OppDetail({ opp, clients, onUpdate, onBack, actions, onUpdateActions, onArchive, isAdmin, onDelete, onNavigateToClient }) {
+function OppDetail({ opp, clients, onUpdate, onBack, actions, onUpdateActions, onArchive, isAdmin, onDelete, onNavigateToClient, backLabel="파이프라인" }) {
   const [subTab, setSubTab]   = useState("overview");
   const [actModal, setAM]     = useState(null);
   const [fileModal, setFM]    = useState(false);
@@ -1519,7 +1547,7 @@ function OppDetail({ opp, clients, onUpdate, onBack, actions, onUpdateActions, o
     setFM(false);
   };
 
-  const ACTIVE = STAGES.filter(s=>s.id!=="손실");
+  const ACTIVE = stagesOf(opp).filter(s=>s.id!==lostStageOf(opp));
   const currentIdx = ACTIVE.findIndex(s=>s.id===opp.stage);
 
   const subTabs = [
@@ -1535,7 +1563,7 @@ function OppDetail({ opp, clients, onUpdate, onBack, actions, onUpdateActions, o
   return <div>
     {/* Breadcrumb */}
     <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:24 }}>
-      <button onClick={onBack} style={{ background:"none", border:"none", color:C.textMuted, cursor:"pointer", fontSize:13, display:"flex", alignItems:"center", gap:6, padding:0, fontFamily:"inherit" }}>← 파이프라인</button>
+      <button onClick={onBack} style={{ background:"none", border:"none", color:C.textMuted, cursor:"pointer", fontSize:13, display:"flex", alignItems:"center", gap:6, padding:0, fontFamily:"inherit" }}>← {backLabel}</button>
       <span style={{ color:C.textDim }}>/</span>
       <span style={{ fontSize:13, color:C.text, fontWeight:600 }}>{opp.name}</span>
     </div>
@@ -1598,9 +1626,9 @@ function OppDetail({ opp, clients, onUpdate, onBack, actions, onUpdateActions, o
       <div style={{ marginBottom:20 }}>
         <div style={{ display:"flex", alignItems:"center", gap:0 }}>
           {ACTIVE.map((s,i)=>{
-            const passed = currentIdx>i || opp.stage==="수주확정";
-            const active = currentIdx===i && opp.stage!=="손실";
-            const isLost = opp.stage==="손실";
+            const passed = currentIdx>i || opp.stage===wonStageOf(opp);
+            const active = currentIdx===i && opp.stage!==lostStageOf(opp);
+            const isLost = opp.stage===lostStageOf(opp);
             return <div key={s.id} style={{ display:"flex", alignItems:"center", flex:i<ACTIVE.length-1?1:"none" }}>
               <div style={{ display:"flex", flexDirection:"column", alignItems:"center", minWidth:60 }}>
                 <div style={{ width:28, height:28, borderRadius:"50%", background:passed||active?(isLost&&!passed?C.textDim:s.color):"transparent", border:`2px solid ${passed||active?(isLost&&!passed?C.textDim:s.color):C.border}`, display:"flex", alignItems:"center", justifyContent:"center", fontSize:12, fontWeight:800, color:passed||active?"#fff":C.textDim, transition:"all .3s" }}>
@@ -1613,6 +1641,7 @@ function OppDetail({ opp, clients, onUpdate, onBack, actions, onUpdateActions, o
           })}
         </div>
         {opp.stage==="손실"&&<div style={{ marginTop:8, fontSize:12, color:C.red, fontWeight:600 }}>⚠ 이 영업기회는 손실 처리되었습니다</div>}
+        {opp.stage==="보류/중단"&&<div style={{ marginTop:8, fontSize:12, color:C.red, fontWeight:600 }}>⚠ 이 과제는 보류/중단 처리되었습니다</div>}
       </div>
 
       {/* KPI grid — 예상 금액/확률/계약일 인라인 수정 가능 */}
@@ -1677,7 +1706,7 @@ function OppDetail({ opp, clients, onUpdate, onBack, actions, onUpdateActions, o
         </div>
 
         {/* 영업기회 유형 — 관리자만 수정 가능 */}
-        {isAdmin && (
+        {isAdmin && !isDev(opp) && (
           <div style={{ marginBottom:16 }}>
             <label style={{ display:"block", fontSize:12, color:C.textMuted, marginBottom:8, fontWeight:700, letterSpacing:".06em", textTransform:"uppercase" }}>
               영업기회 유형 <span style={{ fontSize:12, background:C.accentSoft, color:C.accent, padding:"1px 7px", borderRadius:8, marginLeft:4 }}>관리자</span>
@@ -1697,16 +1726,18 @@ function OppDetail({ opp, clients, onUpdate, onBack, actions, onUpdateActions, o
         <Inp label="경쟁사" value={editForm.competitors} onChange={v=>setEF(p=>({...p,competitors:v}))}/>
         <Inp label="추진 전략" value={editForm.strategyNote} onChange={v=>setEF(p=>({...p,strategyNote:v}))} multiline/>
         <Inp label="고객 요구사항 / Spec" value={editForm.clientRequirements||""} onChange={v=>setEF(p=>({...p,clientRequirements:v}))} multiline placeholder="고객사의 기술 스펙, 납기 조건, 예산, 기타 요구사항을 상세히 기록하세요"/>
-        <Inp label="경쟁사" value={editForm.competitors||""} onChange={v=>setEF(p=>({...p,competitors:v}))} placeholder="A사, B사"/>
+        {!isDev(opp) && <Inp label="경쟁사" value={editForm.competitors||""} onChange={v=>setEF(p=>({...p,competitors:v}))} placeholder="A사, B사"/>}
         <div style={{ display:"flex", gap:10 }}><Btn variant="ghost" onClick={()=>setEdit(false)}>{"취소"}</Btn><Btn onClick={()=>{update(editForm);setEdit(false);}}>{"저장"}</Btn></div>
       </div>:<div>
         <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:12, marginBottom:16 }}>
-          {[
+          {(isDev(opp) ? [
+            { label:"담당자",        val:opp.owner       },
+          ] : [
             { label:"영업기회 유형", val:opp.oppType||"일반수주", isType:true },
             { label:"사업부",        val:opp.businessUnit, isBU:true },
             { label:"영업 소스",     val:opp.source      },
             { label:"담당자",        val:opp.owner       },
-          ].map(it=>{
+          ]).map(it=>{
             const tc  = it.isType ? OPP_TYPES.find(t=>t.id===it.val) : null;
             const buCfg = it.isBU  ? BUSINESS_UNITS.find(b=>b.id===it.val) : null;
             const color = tc?.color || buCfg?.color || C.textMuted;
@@ -1769,7 +1800,7 @@ function OppDetail({ opp, clients, onUpdate, onBack, actions, onUpdateActions, o
       </div>
 
       <div style={{ display:"grid", gap:16 }}>
-        {STAGES.filter(s=>s.id!=="손실").map(s=>{
+        {ACTIVE.map(s=>{
           const strat     = STAGE_STRATEGY[s.id];
           const isActive  = s.id === opp.stage;
           const histEntry = [...opp.stageHistory].reverse().find(h=>h.stage===s.id);
@@ -2034,7 +2065,7 @@ function OppDetail({ opp, clients, onUpdate, onBack, actions, onUpdateActions, o
 }
 
 // ── Kanban Board ──────────────────────────────────────────────────────────────
-function KanbanBoard({ opps, clients, onSelect, onUpdate }) {
+function KanbanBoard({ opps, clients, onSelect, onUpdate, stages, lossStage="손실", dev=false }) {
   const [dragging, setDragging]     = useState(null);
   const [dragOver, setDragOver]     = useState(null);
   const [cardSize, setCardSize]     = useState("md"); // sm | md
@@ -2050,8 +2081,8 @@ function KanbanBoard({ opps, clients, onSelect, onUpdate }) {
 
   const toggleCollapse = (stageId) => setCollapsed(p=>({...p,[stageId]:!p[stageId]}));
 
-  const activeOpps = opps.filter(o=>o.stage!=="손실");
-  const lostOpps   = opps.filter(o=>o.stage==="손실");
+  const activeOpps = opps.filter(o=>o.stage!==lossStage);
+  const lostOpps   = opps.filter(o=>o.stage===lossStage);
   const isSm       = cardSize === "sm";
 
   return <div>
@@ -2068,7 +2099,7 @@ function KanbanBoard({ opps, clients, onSelect, onUpdate }) {
     {/* Board */}
     <div style={{ overflowX:"auto", paddingBottom:12 }}>
       <div style={{ display:"flex", gap:10, minWidth:"fit-content" }}>
-        {ACTIVE_STAGES.map(stage=>{
+        {(stages||ACTIVE_STAGES).map(stage=>{
           const stageOpps = activeOpps.filter(o=>o.stage===stage.id);
           const totalVal  = stageOpps.reduce((s,o)=>s+o.value,0);
           const isOver    = dragOver===stage.id;
@@ -2100,8 +2131,8 @@ function KanbanBoard({ opps, clients, onSelect, onUpdate }) {
                     <button style={{ background:"none", border:"none", color:C.textDim, cursor:"pointer", fontSize:12, padding:0 }}>⟨</button>
                   </div>
                   <div style={{ display:"flex", justifyContent:"space-between" }}>
-                    <span style={{ fontSize:12, fontWeight:700, color:stage.color }}>{fmt(totalVal)}</span>
-                    <span style={{ fontSize:12, color:C.textDim }}>{stage.prob}%</span>
+                    <span style={{ fontSize:12, fontWeight:700, color:stage.color }}>{dev?`참고 ${fmt(totalVal)}`:fmt(totalVal)}</span>
+                    <span style={{ fontSize:12, color:C.textDim }}>{dev?"":`${stage.prob}%`}</span>
                   </div>
                 </div>
               )}
@@ -2143,11 +2174,11 @@ function KanbanBoard({ opps, clients, onSelect, onUpdate }) {
                   {/* Value + prob bar */}
                   <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:6 }}>
                     <span style={{ fontSize:14, fontWeight:800, color:stage.color }}>{fmt(o.value)}</span>
-                    <span style={{ fontSize:12, color:C.textMuted }}>{o.probability}%</span>
+                    {dev ? <span style={{ fontSize:12, color:C.textDim }}>참고</span> : <span style={{ fontSize:12, color:C.textMuted }}>{o.probability}%</span>}
                   </div>
-                  <div style={{ height:3, background:C.border, borderRadius:2, marginBottom:8, overflow:"hidden" }}>
+                  {!dev && <div style={{ height:3, background:C.border, borderRadius:2, marginBottom:8, overflow:"hidden" }}>
                     <div style={{ width:`${o.probability}%`, height:"100%", background:stage.color, borderRadius:2 }}/>
-                  </div>
+                  </div>}
                   {/* Next step */}
 
                   <div style={{ fontSize:12, color:C.textDim, marginTop:5, display:"flex", justifyContent:"space-between" }}>
@@ -2167,7 +2198,7 @@ function KanbanBoard({ opps, clients, onSelect, onUpdate }) {
 
     {/* Lost strip */}
     {lostOpps.length>0 && <div style={{ marginTop:16, background:C.surfaceUp, border:`1px solid ${C.border}`, borderRadius:10, padding:"12px 16px" }}>
-      <div style={{ fontSize:12, color:C.red, fontWeight:700, letterSpacing:".07em", textTransform:"uppercase", marginBottom:10 }}>손실 ({lostOpps.length})</div>
+      <div style={{ fontSize:12, color:C.red, fontWeight:700, letterSpacing:".07em", textTransform:"uppercase", marginBottom:10 }}>{dev?"보류/중단":"손실"} ({lostOpps.length})</div>
       <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
         {lostOpps.map(o=>{
           const acc=clients.find(c=>c.id===o.accountId)||{};
@@ -2220,6 +2251,125 @@ function OppListView({ opps, clients, onSelect }) {
       </Card>;
     })}
     {opps.length===0&&<div style={{ textAlign:"center", padding:"60px 0", color:C.textMuted }}>영업기회가 없습니다</div>}
+  </div>;
+}
+
+// ── 신사업 개발 (사업 검토 과제 진행관리) ─────────────────────────────────────
+function lastEventDate(o) {
+  const ds = [...(o.activities||[]).map(a=>a.date), ...(o.stageHistory||[]).map(h=>h.date)].filter(Boolean).sort();
+  return ds.length ? ds[ds.length-1] : null;
+}
+function daysSinceDate(d) {
+  if (!d) return null;
+  return Math.floor((new Date(today()) - new Date(d)) / 86400000);
+}
+
+function DevListView({ opps, clients, onSelect }) {
+  return <div style={{ display:"grid", gap:8 }}>
+    {opps.map(o=>{
+      const acc = clients.find(c=>c.id===o.accountId)||{};
+      const last = lastEventDate(o); const ds = daysSinceDate(last);
+      const stale = ds!=null && ds>=14 && o.stage!=="사업화결정" && o.stage!=="보류/중단";
+      return <Card key={o.id} onClick={()=>onSelect(o)} style={{ display:"grid", gridTemplateColumns:"2.6fr 1.4fr 1fr 1.4fr 1fr", alignItems:"center", gap:16, padding:"14px 18px" }}>
+        <div>
+          <div style={{ fontSize:14, fontWeight:700, color:C.text, marginBottom:2 }}>{o.name}</div>
+          <div style={{ fontSize:12, color:C.textMuted }}>{acc.name||"—"} · {o.owner||"담당자 미지정"}</div>
+        </div>
+        <StagePill stage={o.stage}/>
+        <div style={{ fontSize:13, color:C.textMuted }}>{o.value>0?`참고 ${fmt(o.value)}`:"—"}</div>
+        <div style={{ fontSize:12, color:stale?C.red:C.textMuted, fontWeight:stale?700:400 }}>
+          {last ? `최근 ${last}${ds!=null?` (${ds}일 전)`:""}` : "기록 없음"}
+        </div>
+        <div style={{ fontSize:12, color:C.textMuted }}>{o.closeDate?`목표 ${o.closeDate}`:"—"}</div>
+      </Card>;
+    })}
+    {opps.length===0&&<div style={{ textAlign:"center", padding:"60px 0", color:C.textMuted }}>해당하는 과제가 없습니다</div>}
+  </div>;
+}
+
+function DevPipeline({ opps, onUpdateOpps, clients, actions, onUpdateActions, selectedId, onSelectOpp, archived, onArchive, onRestore, isAdmin, onNavigateToClient }) {
+  const [sub, setSub]               = useState("board");
+  const [view, setView]             = useState("kanban");
+  const [stageFilter, setStageF]    = useState("진행");
+  const [ownerFilter, setOwner]     = useState("전체");
+  const [addModal, setAddModal]     = useState(false);
+  const selected = selectedId ? (opps.find(o=>o.id===selectedId) || (archived||[]).find(o=>o.id===selectedId) || null) : null;
+  const setSelected = (o) => onSelectOpp(o || null);
+
+  if (selected) return <OppDetail opp={opps.find(o=>o.id===selected.id)||selected} clients={clients} onUpdate={onUpdateOpps} onBack={()=>setSelected(null)} backLabel="신사업 개발" actions={actions} onUpdateActions={onUpdateActions} onArchive={onArchive} isAdmin={isAdmin} onDelete={id=>{ onUpdateOpps(prev=>prev.filter(o=>o.id!==id)); sbDelete("opps", id); }} onNavigateToClient={onNavigateToClient}/>;
+
+  const isOpen   = (o) => o.stage!=="사업화결정" && o.stage!=="보류/중단";
+  const openList = opps.filter(isOpen);
+  const doneList = opps.filter(o=>o.stage==="사업화결정");
+  const holdList = opps.filter(o=>o.stage==="보류/중단");
+  const staleList= openList.filter(o=>{ const d=daysSinceDate(lastEventDate(o)); return d!=null && d>=14; });
+  const refTotal = openList.reduce((s,o)=>s+(o.value||0),0);
+  const owners   = ["전체", ...new Set(opps.map(o=>o.owner).filter(Boolean))];
+  const filtered = opps
+    .filter(o=>stageFilter==="진행"?isOpen(o):stageFilter==="완료"?o.stage==="사업화결정":stageFilter==="보류/중단"?o.stage==="보류/중단":true)
+    .filter(o=>ownerFilter==="전체"||o.owner===ownerFilter);
+  const seg = (items, val, set) => <div style={{ display:"flex", background:C.surfaceUp, borderRadius:8, border:`1px solid ${C.border}`, overflow:"hidden" }}>
+    {items.map(it=><button key={it.v} onClick={()=>set(it.v)} style={{ padding:"7px 14px", background:val===it.v?C.accent:"transparent", color:val===it.v?C.btnText:C.textMuted, border:"none", cursor:"pointer", fontSize:13, fontWeight:600, fontFamily:"inherit", whiteSpace:"nowrap" }}>{it.l}</button>)}
+  </div>;
+
+  return <div>
+    <div style={{ display:"flex", alignItems:"center", gap:0, marginBottom:20, borderBottom:`1px solid ${C.border}` }}>
+      {[{id:"board",label:"과제 보드"},{id:"archive",label:`아카이브 (${(archived||[]).length})`}].map(t=>(
+        <button key={t.id} onClick={()=>setSub(t.id)} style={{ padding:"10px 22px", background:"none", border:"none", cursor:"pointer", fontFamily:"inherit", borderBottom:`2px solid ${sub===t.id?C.accent:"transparent"}`, marginBottom:-1, color:sub===t.id?C.accent:C.textMuted, fontWeight:sub===t.id?700:500, fontSize:14 }}>{t.label}</button>
+      ))}
+    </div>
+
+    {sub==="board" && <div>
+      <div style={{ marginBottom:14 }}>
+        <div style={{ fontSize:20, fontWeight:800, color:C.text }}>신사업 개발</div>
+        <div style={{ fontSize:13, color:C.textMuted, marginTop:2 }}>사업 검토 과제의 진행 관리 · 금액은 참고용이며 영업 파이프라인 합계에는 포함되지 않습니다</div>
+      </div>
+
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(4,1fr)", gap:12, marginBottom:12 }}>
+        {[
+          { l:"진행 중 과제", v:`${openList.length}건`, sub:refTotal>0?`참고 금액 ${fmt(refTotal)}`:"참고 금액 없음", c:C.accent },
+          { l:"사업화 결정", v:`${doneList.length}건`, sub:"완료", c:C.green },
+          { l:"보류/중단", v:`${holdList.length}건`, sub:"재검토 대상", c:C.textMuted },
+          { l:"2주 이상 무활동", v:`${staleList.length}건`, sub:"진행 중 과제 기준", c:staleList.length>0?C.red:C.textMuted },
+        ].map(k=>(
+          <div key={k.l} style={{ background:C.surface, border:`1px solid ${C.border}`, borderLeft:`3px solid ${k.c}`, borderRadius:12, padding:"12px 18px" }}>
+            <div style={{ fontSize:13, color:C.textMuted, fontWeight:600, marginBottom:4 }}>{k.l}</div>
+            <div style={{ fontSize:22, fontWeight:800, color:C.text, letterSpacing:"-.02em" }}>{k.v}</div>
+            <div style={{ fontSize:12, color:C.textMuted, marginTop:2 }}>{k.sub}</div>
+          </div>
+        ))}
+      </div>
+
+      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:12, flexWrap:"wrap", margin:"16px 0" }}>
+        <div style={{ display:"flex", gap:12, alignItems:"center", flexWrap:"wrap" }}>
+          {seg([{v:"진행",l:"진행 중"},{v:"완료",l:"사업화 결정"},{v:"보류/중단",l:"보류/중단"},{v:"전체",l:"전체"}], stageFilter, setStageF)}
+          <FilterSelect label="담당자" value={ownerFilter} onChange={setOwner} options={owners.map(o=>({ value:o, label:o }))}/>
+        </div>
+        <div style={{ display:"flex", gap:8, flexShrink:0 }}>
+          {seg([{v:"kanban",l:"칸반"},{v:"list",l:"리스트"}], view, setView)}
+          <Btn onClick={()=>setAddModal(true)} style={{ whiteSpace:"nowrap" }}>{"+ 과제 추가"}</Btn>
+        </div>
+      </div>
+
+      {view==="kanban"
+        ? <KanbanBoard opps={filtered} clients={clients} onSelect={setSelected} onUpdate={onUpdateOpps} stages={DEV_STAGES.filter(s=>s.id!=="보류/중단")} lossStage="보류/중단" dev/>
+        : <DevListView opps={filtered} clients={clients} onSelect={setSelected}/>}
+
+      {addModal && <OppFormModal track="dev" clients={clients} onClose={()=>setAddModal(false)} onSave={data=>{ onUpdateOpps(prev=>[...prev,data]); setAddModal(false); }}/>}
+    </div>}
+
+    {sub==="archive" && <div style={{ display:"grid", gap:8 }}>
+      {(archived||[]).length===0 && <div style={{ textAlign:"center", padding:"60px 0", color:C.textMuted }}>아카이브된 과제가 없습니다</div>}
+      {(archived||[]).map(o=>(
+        <Card key={o.id} style={{ display:"flex", justifyContent:"space-between", alignItems:"center", padding:"14px 18px" }}>
+          <div>
+            <div style={{ fontSize:14, fontWeight:700, color:C.text }}>{o.name}</div>
+            <div style={{ fontSize:12, color:C.textMuted }}>{o.owner||"—"} · {o.stage}</div>
+          </div>
+          <Btn size="sm" variant="ghost" onClick={()=>{ if(window.confirm(`"${o.name}"을 신사업 개발로 복원하시겠습니까?`)) onRestore(o); }}>복원</Btn>
+        </Card>
+      ))}
+    </div>}
   </div>;
 }
 
@@ -5418,6 +5568,7 @@ function useIsMobile() {
 const TABS = [
   { id:"dashboard", label:"대시보드",   icon:"◈" },
   { id:"pipeline",  label:"파이프라인", icon:"◉" },
+  { id:"devpipe",   label:"신사업 개발", icon:"◇" },
   { id:"tracker",   label:"목표 트래킹", icon:"▦" },
   { id:"clientdb",  label:"고객사 DB",  icon:"▣" },
   { id:"actions",   label:"액션",       icon:"◎" },
@@ -6253,10 +6404,17 @@ function App() {
   }, []);
 
   const handleNavigateToClient   = (client) => pushView({ tab:"clientdb", clientId: client.id });
-  const handleNavigateToPipeline = (opp)    => pushView({ tab:"pipeline", oppId: opp.id });
+  const handleNavigateToPipeline = (opp)    => pushView({ tab:isDev(opp)?"devpipe":"pipeline", oppId: opp.id });
+  const salesOpps = opps.filter(o=>!isDev(o));   // 수주 영업 (합계·KPI 대상)
+  const devOpps   = opps.filter(isDev);          // 신사업 개발 (합계 제외)
   // 목록 ↔ 상세 이동: 열기는 push, 닫기(뒤로)는 history.back
   const selectOpp = (o) => {
     if (o) pushView({ tab:"pipeline", oppId:o.id });
+    else if (window.history.state?.oppId) window.history.back();
+    else setOppSel(null);
+  };
+  const selectDevOpp = (o) => {
+    if (o) pushView({ tab:"devpipe", oppId:o.id });
     else if (window.history.state?.oppId) window.history.back();
     else setOppSel(null);
   };
@@ -6484,7 +6642,7 @@ function App() {
 
   // ── 모바일 뷰 ──
   if (isMobile) {
-    return <MobileApp opps={opps} onUpdateOpps={saveOpps} actions={actions} onUpdateActions={saveActions} clients={clients} db={db}/>;
+    return <MobileApp opps={salesOpps} onUpdateOpps={saveOpps} actions={actions} onUpdateActions={saveActions} clients={clients} db={db}/>;
   }
 
   const pending   = actions.filter(a=>!a.done).length;
@@ -6543,9 +6701,10 @@ function App() {
     </div>
 
     <div style={{ maxWidth:1400, margin:"0 auto", padding:"28px 32px 110px" }}>
-      <div style={{ display:tab==="dashboard"?"block":"none" }}><Dashboard opps={opps} actions={actions} meetings={meetings} clients={clients} db={db} onNavigateToPipeline={handleNavigateToPipeline} onNavigateToClient={handleNavigateToClient}/></div>
-      {tab==="pipeline" &&<Pipeline  opps={opps} onUpdateOpps={saveOpps} clients={clients} actions={actions} onUpdateActions={saveActions} selectedId={oppSel} onSelectOpp={selectOpp} meetings={meetings} onUpdateMeetings={saveMeetings} archived={archived} onArchive={archiveOpp} onRestore={restoreOpp} isAdmin={isAdmin} onNavigateToClient={handleNavigateToClient}/>}
-      {tab==="tracker"  &&<QuarterlyTracker opps={opps} clients={clients} goals={goals} onUpdateGoals={saveGoals} onEditRevDate={o=>setRE(o)}/>}
+      <div style={{ display:tab==="dashboard"?"block":"none" }}><Dashboard opps={salesOpps} actions={actions} meetings={meetings} clients={clients} db={db} onNavigateToPipeline={handleNavigateToPipeline} onNavigateToClient={handleNavigateToClient}/></div>
+      {tab==="pipeline" &&<Pipeline  opps={salesOpps} onUpdateOpps={saveOpps} clients={clients} actions={actions} onUpdateActions={saveActions} selectedId={oppSel} onSelectOpp={selectOpp} meetings={meetings} onUpdateMeetings={saveMeetings} archived={archived.filter(o=>!isDev(o))} onArchive={archiveOpp} onRestore={restoreOpp} isAdmin={isAdmin} onNavigateToClient={handleNavigateToClient}/>}
+      {tab==="devpipe"  &&<DevPipeline opps={devOpps} onUpdateOpps={saveOpps} clients={clients} actions={actions} onUpdateActions={saveActions} selectedId={oppSel} onSelectOpp={selectDevOpp} archived={archived.filter(isDev)} onArchive={archiveOpp} onRestore={restoreOpp} isAdmin={isAdmin} onNavigateToClient={handleNavigateToClient}/>}
+      {tab==="tracker"  &&<QuarterlyTracker opps={salesOpps} clients={clients} goals={goals} onUpdateGoals={saveGoals} onEditRevDate={o=>setRE(o)}/>}
       {tab==="clientdb" &&<ClientDB  clients={clients} onUpdateClients={saveClients} db={db} onUpdateDb={saveDb} opps={opps} archivedClients={archivedClients} archivedDb={archivedDb} onArchiveClient={archiveClient} onRestoreClient={restoreClient} isAdmin={isAdmin} onNavigateToPipeline={handleNavigateToPipeline} selectedId={clientSel} onSelectClient={selectClient}/>}
       {tab==="actions"  &&<Actions   actions={actions} clients={clients} opps={opps} onUpdate={saveActions} onUpdateOpps={saveOpps} onNavigateToPipeline={handleNavigateToPipeline}/>}
     </div>
