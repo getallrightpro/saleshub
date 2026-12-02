@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, Fragment } from "react";
 import { PublicClientApplication } from "@azure/msal-browser";
 import { MsalProvider, useMsal, useIsAuthenticated } from "@azure/msal-react";
 
@@ -3689,7 +3689,7 @@ function ActionTracking({ actions }) {
   );
 }
 
-function Dashboard({ opps, actions, meetings, clients, db, onNavigateToPipeline, onNavigateToClient }) {
+function Dashboard({ opps, devOpps=[], actions, meetings, clients, db, onNavigateToPipeline, onNavigateToClient }) {
   const [dashTab, setDashTab] = useState("overview");
 
   const activeOpps = opps.filter(o=>o.stage!=="손실"&&o.stage!=="수주확정"); // 진행 중 딜만
@@ -3785,7 +3785,7 @@ function Dashboard({ opps, actions, meetings, clients, db, onNavigateToPipeline,
     </div>}
 
     {/* ── 주간 리포트 ── */}
-    {dashTab==="report" && <WeeklyReport opps={opps} actions={actions} meetings={meetings} clients={clients} db={db} onNavigateToPipeline={onNavigateToPipeline} onNavigateToClient={onNavigateToClient}/>}
+    {dashTab==="report" && <WeeklyReport opps={opps} devOpps={devOpps} actions={actions} meetings={meetings} clients={clients} db={db} onNavigateToPipeline={onNavigateToPipeline} onNavigateToClient={onNavigateToClient}/>}
   </div>;
 }
 
@@ -4229,7 +4229,7 @@ function Actions({ actions, clients, opps, onUpdate, onUpdateOpps, onNavigateToP
 }
 
 // ─── WEEKLY REPORT ────────────────────────────────────────────────────────────
-function WeeklyReport({ opps, actions, meetings, clients, db, onNavigateToPipeline, onNavigateToClient }) {
+function WeeklyReport({ opps, devOpps=[], actions, meetings, clients, db, onNavigateToPipeline, onNavigateToClient }) {
   const [weekOffset, setWeekOffset] = useState(0);
   const [buFilter,   setBU]         = useState("전체"); // 사업부 필터
   const [rtab, setRtab] = useState("pipeline");
@@ -4356,10 +4356,51 @@ function WeeklyReport({ opps, actions, meetings, clients, db, onNavigateToPipeli
 
     {/* ── 리포트 탭 ── */}
     <div style={{ display:"flex", gap:6, marginBottom:20, borderBottom:`2px solid ${C.border}` }}>
-      {[{k:"pipeline",l:"📊 수주 추진 현황"},{k:"activity",l:"📝 주간 영업활동"},{k:"followup",l:"⏰ Follow-up"}].map(t=>(
+      {[{k:"pipeline",l:"📊 수주 추진 현황"},{k:"activity",l:"📝 주간 영업활동"},{k:"followup",l:"⏰ Follow-up"},{k:"dev",l:"🔬 신사업 개발"}].map(t=>(
         <button key={t.k} onClick={()=>setRtab(t.k)} style={{ padding:"10px 20px", fontSize:15, fontWeight:rtab===t.k?800:600, color:rtab===t.k?C.accent:C.textMuted, background:"transparent", border:"none", borderBottom:`3px solid ${rtab===t.k?C.accent:"transparent"}`, marginBottom:-2, cursor:"pointer", fontFamily:"inherit" }}>{t.l}</button>
       ))}
     </div>
+
+    {/* ── 신사업 개발 (사업 검토 과제) ── */}
+    {rtab==="dev" && (() => {
+      const open = devOpps.filter(o=>o.stage!=="사업화결정" && o.stage!=="보류/중단");
+      const closedThisWeek = devOpps.filter(o=>(o.stage==="사업화결정"||o.stage==="보류/중단") && (o.stageHistory||[]).some(h=>h.date>=week.start && h.date<=week.end && h.stage===o.stage));
+      const rows = [...open, ...closedThisWeek].sort((a,b)=>(Number(b.value)||0)-(Number(a.value)||0));
+      const evOf = (o) => [
+        ...(o.activities||[]).map(a=>({ date:a.date, text:`${a.type||"활동"} — ${String(a.content||"").split("\n").map(x=>x.trim()).filter(Boolean)[0]||""}` })),
+        ...(o.stageHistory||[]).map(h=>({ date:h.date, text:`단계 변경 → ${h.stage}` })),
+      ].filter(e=>e.date).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,4);
+      const cols = "minmax(200px,1.6fr) minmax(120px,1fr) 130px 110px minmax(260px,2.4fr) 90px";
+      const th = { padding:"10px 12px", fontSize:14, fontWeight:800, color:C.text, textAlign:"center", background:C.surfaceUp, borderRight:`1px solid ${C.border}` };
+      const td = { padding:"12px", fontSize:14, color:C.text, borderRight:`1px solid ${C.border}`, borderTop:`1px solid ${C.border}`, display:"flex", alignItems:"center", justifyContent:"center", textAlign:"center" };
+      return <Card style={{ padding:0, overflow:"hidden" }}>
+        <div style={{ padding:"16px 20px", display:"flex", justifyContent:"space-between", alignItems:"baseline", flexWrap:"wrap", gap:8 }}>
+          <div><span style={{ fontSize:18, fontWeight:800, color:C.text }}>신사업 개발 현황</span> <span style={{ fontSize:13, color:C.textMuted }}>· 진행 중 {open.length}건 · 금액 참고용(합계 제외)</span></div>
+          <div style={{ fontSize:13, color:C.textMuted }}><span style={{ color:C.accent, fontWeight:700 }}>파란색</span> = 금주({week.label}) 업데이트</div>
+        </div>
+        <div style={{ display:"grid", gridTemplateColumns:cols }}>
+          {["과제명","고객사/파트너","단계","참고 금액","최근 진행","담당"].map(h=><div key={h} style={th}>{h}</div>)}
+          {rows.length===0 && <div style={{ gridColumn:"1 / -1", padding:"40px", textAlign:"center", color:C.textMuted, borderTop:`1px solid ${C.border}` }}>등록된 신사업 개발 과제가 없습니다</div>}
+          {rows.map(o=>{
+            const acc = clients.find(c=>c.id===o.accountId)||{};
+            const evs = evOf(o);
+            return <Fragment key={o.id}>
+              <div style={td}><button onClick={()=>onNavigateToPipeline(o)} style={{ background:"none", border:"none", cursor:"pointer", fontFamily:"inherit", fontSize:14, fontWeight:700, color:C.text, textDecoration:"underline", textDecorationColor:C.accent, textDecorationThickness:"1.5px", textUnderlineOffset:4, textAlign:"center" }}>{o.name}</button></div>
+              <div style={td}>{acc.name||"—"}</div>
+              <div style={td}><StagePill stage={o.stage}/></div>
+              <div style={td}>{o.value>0?fmt(o.value):"–"}</div>
+              <div style={{ ...td, flexDirection:"column", alignItems:"flex-start", justifyContent:"center", textAlign:"left", gap:3 }}>
+                {evs.length===0 ? <span style={{ color:C.textDim }}>기록 없음</span> : evs.map((e,i)=>{
+                  const cur = e.date>=week.start && e.date<=week.end;
+                  return <div key={i} style={{ fontSize:13, color:cur?C.accent:C.textMuted, fontWeight:cur?700:400 }}>{e.date.slice(5).replace("-","/")} · {e.text}</div>;
+                })}
+              </div>
+              <div style={td}>{o.owner||"—"}</div>
+            </Fragment>;
+          })}
+        </div>
+      </Card>;
+    })()}
 
     {/* ── 수주 추진 현황 표 ── */}
     {rtab==="pipeline" && (() => {
@@ -5568,7 +5609,6 @@ function useIsMobile() {
 const TABS = [
   { id:"dashboard", label:"대시보드",   icon:"◈" },
   { id:"pipeline",  label:"파이프라인", icon:"◉" },
-  { id:"devpipe",   label:"신사업 개발", icon:"◇" },
   { id:"tracker",   label:"목표 트래킹", icon:"▦" },
   { id:"clientdb",  label:"고객사 DB",  icon:"▣" },
   { id:"actions",   label:"액션",       icon:"◎" },
@@ -6404,7 +6444,7 @@ function App() {
   }, []);
 
   const handleNavigateToClient   = (client) => pushView({ tab:"clientdb", clientId: client.id });
-  const handleNavigateToPipeline = (opp)    => pushView({ tab:isDev(opp)?"devpipe":"pipeline", oppId: opp.id });
+  const handleNavigateToPipeline = (opp)    => pushView({ tab:"pipeline", oppId: opp.id });
   const salesOpps = opps.filter(o=>!isDev(o));   // 수주 영업 (합계·KPI 대상)
   const devOpps   = opps.filter(isDev);          // 신사업 개발 (합계 제외)
   // 목록 ↔ 상세 이동: 열기는 push, 닫기(뒤로)는 history.back
@@ -6413,11 +6453,10 @@ function App() {
     else if (window.history.state?.oppId) window.history.back();
     else setOppSel(null);
   };
-  const selectDevOpp = (o) => {
-    if (o) pushView({ tab:"devpipe", oppId:o.id });
-    else if (window.history.state?.oppId) window.history.back();
-    else setOppSel(null);
-  };
+  const selectDevOpp = selectOpp;
+  const [pipeMode, setPipeMode] = useState("sales");   // 파이프라인 탭 내 전환: sales | dev
+  const _selOpp  = oppSel ? (opps.find(o=>o.id===oppSel) || archived.find(o=>o.id===oppSel)) : null;
+  const devMode  = _selOpp ? isDev(_selOpp) : pipeMode === "dev";
   const selectClient = (c) => {
     if (c) pushView({ tab:"clientdb", clientId:c.id });
     else if (window.history.state?.clientId) window.history.back();
@@ -6701,10 +6740,18 @@ function App() {
     </div>
 
     <div style={{ maxWidth:1400, margin:"0 auto", padding:"28px 32px 110px" }}>
-      <div style={{ display:tab==="dashboard"?"block":"none" }}><Dashboard opps={salesOpps} actions={actions} meetings={meetings} clients={clients} db={db} onNavigateToPipeline={handleNavigateToPipeline} onNavigateToClient={handleNavigateToClient}/></div>
-      {tab==="pipeline" &&<Pipeline  opps={salesOpps} onUpdateOpps={saveOpps} clients={clients} actions={actions} onUpdateActions={saveActions} selectedId={oppSel} onSelectOpp={selectOpp} meetings={meetings} onUpdateMeetings={saveMeetings} archived={archived.filter(o=>!isDev(o))} onArchive={archiveOpp} onRestore={restoreOpp} isAdmin={isAdmin} onNavigateToClient={handleNavigateToClient}/>}
-      {tab==="devpipe"  &&<DevPipeline opps={devOpps} onUpdateOpps={saveOpps} clients={clients} actions={actions} onUpdateActions={saveActions} selectedId={oppSel} onSelectOpp={selectDevOpp} archived={archived.filter(isDev)} onArchive={archiveOpp} onRestore={restoreOpp} isAdmin={isAdmin} onNavigateToClient={handleNavigateToClient}/>}
-      {tab==="tracker"  &&<QuarterlyTracker opps={salesOpps} clients={clients} goals={goals} onUpdateGoals={saveGoals} onEditRevDate={o=>setRE(o)}/>}
+      <div style={{ display:tab==="dashboard"?"block":"none" }}><Dashboard opps={salesOpps} devOpps={devOpps} actions={actions} meetings={meetings} clients={clients} db={db} onNavigateToPipeline={handleNavigateToPipeline} onNavigateToClient={handleNavigateToClient}/></div>
+      {tab==="pipeline" && <div>
+        {!oppSel && <div style={{ display:"flex", alignItems:"center", gap:12, marginBottom:16 }}>
+          <div role="tablist" aria-label="파이프라인 구분" style={{ display:"flex", background:C.surfaceUp, borderRadius:10, border:`1px solid ${C.border}`, overflow:"hidden" }}>
+            {[{v:"sales",l:"수주 영업",n:salesOpps.length},{v:"dev",l:"신사업 개발",n:devOpps.length}].map(m=>(
+              <button key={m.v} role="tab" aria-selected={devMode===(m.v==="dev")} onClick={()=>setPipeMode(m.v)} style={{ padding:"9px 20px", background:(devMode===(m.v==="dev"))?C.accent:"transparent", color:(devMode===(m.v==="dev"))?C.btnText:C.textMuted, border:"none", cursor:"pointer", fontSize:14, fontWeight:700, fontFamily:"inherit", whiteSpace:"nowrap" }}>{m.l} <span style={{ opacity:.75, fontWeight:600 }}>{m.n}</span></button>
+            ))}
+          </div>
+        </div>}
+        {devMode ? <DevPipeline opps={devOpps} onUpdateOpps={saveOpps} clients={clients} actions={actions} onUpdateActions={saveActions} selectedId={oppSel} onSelectOpp={selectOpp} archived={archived.filter(isDev)} onArchive={archiveOpp} onRestore={restoreOpp} isAdmin={isAdmin} onNavigateToClient={handleNavigateToClient}/> : <Pipeline  opps={salesOpps} onUpdateOpps={saveOpps} clients={clients} actions={actions} onUpdateActions={saveActions} selectedId={oppSel} onSelectOpp={selectOpp} meetings={meetings} onUpdateMeetings={saveMeetings} archived={archived.filter(o=>!isDev(o))} onArchive={archiveOpp} onRestore={restoreOpp} isAdmin={isAdmin} onNavigateToClient={handleNavigateToClient}/>}
+      </div>}
+            {tab==="tracker"  &&<QuarterlyTracker opps={salesOpps} clients={clients} goals={goals} onUpdateGoals={saveGoals} onEditRevDate={o=>setRE(o)}/>}
       {tab==="clientdb" &&<ClientDB  clients={clients} onUpdateClients={saveClients} db={db} onUpdateDb={saveDb} opps={opps} archivedClients={archivedClients} archivedDb={archivedDb} onArchiveClient={archiveClient} onRestoreClient={restoreClient} isAdmin={isAdmin} onNavigateToPipeline={handleNavigateToPipeline} selectedId={clientSel} onSelectClient={selectClient}/>}
       {tab==="actions"  &&<Actions   actions={actions} clients={clients} opps={opps} onUpdate={saveActions} onUpdateOpps={saveOpps} onNavigateToPipeline={handleNavigateToPipeline}/>}
     </div>
