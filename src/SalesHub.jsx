@@ -1480,6 +1480,7 @@ function OppDetail({ opp, clients, onUpdate, onBack, actions, onUpdateActions, o
   const [actModal, setAM]     = useState(null);
   const [fileModal, setFM]    = useState(false);
   const [stageModal, setSM]   = useState(false);
+  const [convertModal, setCvM] = useState(false);
   const [editing, setEdit]    = useState(false);
   const [editForm, setEF] = useState({ strategyNote:opp.strategyNote, competitors:opp.competitors, clientRequirements:opp.clientRequirements||"", businessUnit:opp.businessUnit||BUSINESS_UNITS[0].id, owner:opp.owner||"", oppType:opp.oppType||"일반수주" });
   const [editingTitle, setEditingTitle] = useState(false);
@@ -1610,6 +1611,7 @@ function OppDetail({ opp, clients, onUpdate, onBack, actions, onUpdateActions, o
           </div>
         </div>
         <div style={{ display:"flex", gap:10, alignItems:"center", flexShrink:0 }}>
+          {isDev(opp) && <Btn size="sm" onClick={()=>setCvM(true)}>영업기회로 전환 →</Btn>}
           {opp.stage!=="수주확정"&&opp.stage!=="손실"&&<Btn variant="ghost" size="sm" onClick={()=>setSM(true)}>단계 변경 →</Btn>}
           {opp.stage==="수주확정"&&<span style={{ fontSize:13, color:C.green, fontWeight:700 }}>🎉 수주확정</span>}
           {opp.stage==="손실"&&<span style={{ fontSize:13, color:C.red, fontWeight:700 }}>📌 손실</span>}
@@ -2061,6 +2063,18 @@ function OppDetail({ opp, clients, onUpdate, onBack, actions, onUpdateActions, o
     />}
     {fileModal&&<FileModal2 onSave={saveFile} onClose={()=>setFM(false)}/>}
     {stageModal&&<StageMoveModal opp={opp} onSave={handleStageMove} onClose={()=>setSM(false)}/>}
+    {convertModal&&<ConvertToSalesModal opp={opp} onClose={()=>setCvM(false)} onApply={c=>{
+      const t = today();
+      const prob = STAGE_MAP[c.stage]?.prob ?? 10;
+      onUpdate(prevList=>prevList.map(o=>{
+        if (o.id !== opp.id) return o;
+        const { track, devMoved, ...rest } = o;
+        return { ...rest, businessUnit:c.businessUnit, oppType:c.oppType, stage:c.stage, value:c.value, probability:prob,
+          devConverted:{ date:t, fromStage:o.stage },
+          stageHistory:[...(o.stageHistory||[]), { id:uid(), stage:c.stage, date:t, note:`신사업 개발(${o.stage})에서 영업기회로 전환`, by:o.owner }] };
+      }));
+      setCvM(false);
+    }}/>}
   </div>;
 }
 
@@ -2254,6 +2268,77 @@ function OppListView({ opps, clients, onSelect }) {
   </div>;
 }
 
+// ── 신사업 개발 → 영업기회 전환 ───────────────────────────────────────────────
+function ConvertToSalesModal({ opp, onApply, onClose }) {
+  const prev = opp.devMoved || {};
+  const [bu, setBu]       = useState(prev.businessUnit || BUSINESS_UNITS.find(b=>b.id==="신사업")?.id || BUSINESS_UNITS[0].id);
+  const [type, setType]   = useState(prev.oppType || "일반수주");
+  const [stage, setStage] = useState("리드");
+  const [value, setValue] = useState(opp.value ? String(opp.value) : "");
+  const initStages = STAGES.filter(s=>s.id!=="수주확정"&&s.id!=="손실");
+  return (
+    <Modal title="영업기회로 전환" onClose={onClose}>
+      <div style={{ fontSize:13, color:C.textMuted, marginBottom:16, lineHeight:1.6 }}>
+        <b style={{ color:C.text }}>{opp.name}</b>을(를) 수주 영업 파이프라인으로 옮깁니다. 전환 후에는 영업 합계와 주간 리포트의 수주 추진 현황에 포함됩니다. 활동기록·액션·파일·고객사 연결과 지금까지의 단계 히스토리는 그대로 유지됩니다.
+      </div>
+      <Sel label="사업부" value={bu} onChange={setBu} options={BUSINESS_UNITS.map(b=>b.id)}/>
+      <Sel label="영업기회 유형" value={type} onChange={setType} options={OPP_TYPES.map(t=>t.id)}/>
+      <Sel label="시작 영업 단계" value={stage} onChange={setStage} options={initStages.map(s=>s.id)}/>
+      <Inp label="예상 금액 (원)" type="number" value={value} onChange={setValue} placeholder="참고 금액이 예상 금액으로 들어갑니다"/>
+      <div style={{ display:"flex", gap:10, justifyContent:"flex-end" }}>
+        <Btn variant="ghost" onClick={onClose}>취소</Btn>
+        <Btn onClick={()=>onApply({ businessUnit:bu, oppType:type, stage, value:Number(value)||0 })}>영업기회로 전환</Btn>
+      </div>
+    </Modal>
+  );
+}
+
+// ── 영업기회 → 신사업 개발 일괄 이동 (관리자) ─────────────────────────────────
+const normName = (n) => String(n||"").normalize("NFC").replace(/[\u200B-\u200D\uFEFF\s]/g,"");
+function MoveToDevModal({ opps, onApply, onClose }) {
+  const owners = [...new Set(opps.map(o=>o.owner).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ko"));
+  const PRESET = ["김현준","히가시히나타"];
+  const [sel, setSel] = useState(() => owners.filter(o=>PRESET.includes(normName(o))));
+  const cand = opps.filter(o=>sel.includes(o.owner));
+  const terminal = (o) => o.stage==="수주확정" || o.stage==="손실";
+  const [excluded, setExcluded] = useState([]);                 // 사용자가 체크 해제한 건
+  const [inclTerminal, setInclTerminal] = useState([]);         // 수주확정/손실 중 포함하기로 한 건
+  const picked = cand.filter(o => terminal(o) ? inclTerminal.includes(o.id) : !excluded.includes(o.id));
+  const toggle = (o) => terminal(o)
+    ? setInclTerminal(p=>p.includes(o.id)?p.filter(x=>x!==o.id):[...p,o.id])
+    : setExcluded(p=>p.includes(o.id)?p.filter(x=>x!==o.id):[...p,o.id]);
+  return (
+    <Modal title="신사업 개발로 일괄 이동" onClose={onClose} width={640}>
+      <div style={{ fontSize:13, color:C.textMuted, marginBottom:14, lineHeight:1.6 }}>
+        선택한 담당자의 영업기회를 <b style={{ color:C.text }}>신사업 개발 · 사전검토</b> 단계로 옮깁니다. 금액은 참고 금액으로 유지되고, 활동기록·액션·파일·고객사 연결은 그대로입니다. 이동 전 단계·사업부·유형은 과제 정보에 기록됩니다.
+      </div>
+      <div style={{ fontSize:12, fontWeight:700, color:C.textMuted, marginBottom:6 }}>담당자</div>
+      <div style={{ display:"flex", gap:8, flexWrap:"wrap", marginBottom:16 }}>
+        {owners.map(o=>{ const on=sel.includes(o); return (
+          <button key={o} aria-pressed={on} onClick={()=>setSel(p=>on?p.filter(x=>x!==o):[...p,o])} style={{ padding:"6px 14px", borderRadius:20, cursor:"pointer", fontFamily:"inherit", fontSize:13, fontWeight:600, border:`1px solid ${on?C.accent:C.border}`, background:on?C.accentSoft:"transparent", color:on?C.accent:C.textMuted }}>{o}</button>
+        ); })}
+      </div>
+      <div style={{ fontSize:12, fontWeight:700, color:C.textMuted, marginBottom:6 }}>이동 대상 {picked.length}건 <span style={{ fontWeight:400 }}>(수주확정·손실 건은 기본 제외 — 필요하면 체크)</span></div>
+      <div style={{ maxHeight:300, overflowY:"auto", border:`1px solid ${C.border}`, borderRadius:10, marginBottom:16 }}>
+        {cand.length===0 && <div style={{ padding:24, textAlign:"center", color:C.textMuted, fontSize:13 }}>선택한 담당자의 영업기회가 없습니다</div>}
+        {cand.map(o=>{ const on=picked.some(x=>x.id===o.id); return (
+          <label key={o.id} style={{ display:"flex", alignItems:"center", gap:10, padding:"10px 14px", borderBottom:`1px solid ${C.border}`, cursor:"pointer", background:on?C.accentSoft:"transparent" }}>
+            <input type="checkbox" checked={on} onChange={()=>toggle(o)}/>
+            <div style={{ flex:1, minWidth:0 }}>
+              <div style={{ fontSize:14, fontWeight:600, color:C.text }}>{o.name}</div>
+              <div style={{ fontSize:12, color:C.textMuted }}>{o.owner} · {o.stage}{o.value>0?` · ${fmt(o.value)}`:""}</div>
+            </div>
+          </label>
+        ); })}
+      </div>
+      <div style={{ display:"flex", gap:10, justifyContent:"flex-end" }}>
+        <Btn variant="ghost" onClick={onClose}>취소</Btn>
+        <Btn style={{ opacity:picked.length===0?.4:1 }} onClick={()=>{ if (picked.length>0) onApply(picked.map(o=>o.id)); }}>{`${picked.length}건 신사업 개발로 이동`}</Btn>
+      </div>
+    </Modal>
+  );
+}
+
 // ── 신사업 개발 (사업 검토 과제 진행관리) ─────────────────────────────────────
 function lastEventDate(o) {
   const ds = [...(o.activities||[]).map(a=>a.date), ...(o.stageHistory||[]).map(h=>h.date)].filter(Boolean).sort();
@@ -2386,6 +2471,7 @@ function FilterSelect({ label, value, onChange, options }) {
 
 function Pipeline({ opps, onUpdateOpps, clients, actions, onUpdateActions, selectedId, onSelectOpp, meetings, onUpdateMeetings, archived, onArchive, onRestore, isAdmin, onNavigateToClient }) {
   const [pipeTab, setPipeTab]   = useState("pipeline");
+  const [moveModal, setMoveModal] = useState(false);
   const [view, setView]         = useState("kanban");
   const selected = selectedId ? ((opps||[]).find(o=>o.id===selectedId) || (archived||[]).find(o=>o.id===selectedId) || null) : null;
   const setSelected = (o) => onSelectOpp(o || null);
@@ -2497,6 +2583,7 @@ function Pipeline({ opps, onUpdateOpps, clients, actions, onUpdateActions, selec
           <div style={{ display:"flex", background:C.surfaceUp, borderRadius:8, border:`1px solid ${C.border}`, overflow:"hidden" }}>
             {[{id:"kanban",label:"칸반"},{id:"list",label:"리스트"}].map(v=><button key={v.id} onClick={()=>setView(v.id)} style={{ padding:"7px 14px", background:view===v.id?C.accent:"transparent", color:view===v.id?C.btnText:C.textMuted, border:"none", cursor:"pointer", fontSize:13, fontWeight:600, fontFamily:"inherit", whiteSpace:"nowrap" }}>{v.label}</button>)}
           </div>
+          {isAdmin && <Btn variant="ghost" onClick={()=>setMoveModal(true)} style={{ whiteSpace:"nowrap" }}>{"신사업 개발로 이동"}</Btn>}
           <Btn onClick={()=>setAddModal(true)} style={{ whiteSpace:"nowrap" }}>{"+ 영업기회 추가"}</Btn>
         </div>
       </div>
@@ -2506,6 +2593,15 @@ function Pipeline({ opps, onUpdateOpps, clients, actions, onUpdateActions, selec
         : <OppListView opps={filtered} clients={clients} onSelect={setSelected}/>}
 
       {addModal&&<OppFormModal clients={clients} onClose={()=>setAddModal(false)} onSave={data=>{onUpdateOpps(prev=>[...prev,data]);setAddModal(false);}}/>}
+      {moveModal && <MoveToDevModal opps={opps} onClose={()=>setMoveModal(false)} onApply={ids=>{
+        const t = today();
+        onUpdateOpps(prev=>prev.map(o=>ids.includes(o.id) ? {
+          ...o, track:"dev", stage:"사전검토", probability:0, businessUnit:"", oppType:"",
+          devMoved:{ date:t, stage:o.stage, businessUnit:o.businessUnit||"", oppType:o.oppType||"", probability:o.probability||0 },
+          stageHistory:[...(o.stageHistory||[]), { id:uid(), stage:"사전검토", date:t, note:"영업기회에서 신사업 개발로 이동", by:o.owner }],
+        } : o));
+        setMoveModal(false);
+      }}/>}
     </div>}
 
     {/* ── 회의록 ── */}
