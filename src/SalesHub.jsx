@@ -904,10 +904,12 @@ function StageMoveModal({ opp, onSave, onClose }) {
 
 // Activity Modal
 // ─── Teams / Graph API 파일 업로드 ──────────────────────────────────────────
-const TEAMS_TEAM_ID      = "eff66e69-78ea-4bf1-a479-42e1cccad3ed";
-const TEAMS_CHANNEL_ID   = "19:080dcefdb0104d86bb0d9dcfa295375a@thread.tacv2";
-const TEAMS_TEAM_NAME    = "[강원에너지]영업본부";
-const TEAMS_CHANNEL_NAME = "영업및외부활동보고서";
+// 수주 영업: [강원에너지]영업본부  /  신사업 개발: [강원에너지]신사업추진
+const TEAMS_TARGETS = {
+  sales: { teamId:"eff66e69-78ea-4bf1-a479-42e1cccad3ed", channelId:"19:080dcefdb0104d86bb0d9dcfa295375a@thread.tacv2", teamName:"[강원에너지]영업본부",   channelName:"영업및외부활동보고서" },
+  dev:   { teamId:"87bb33d7-0f08-455c-b004-2d8f22af2b45", channelId:"19:0fd31692d3df4f9390e808152afed3e1@thread.tacv2", teamName:"[강원에너지]신사업추진", channelName:"영업및외부활동보고서" },
+};
+const teamsTarget = (dev) => dev ? TEAMS_TARGETS.dev : TEAMS_TARGETS.sales;
 
 const getGraphToken = async () => {
   const account = msalInstance.getAllAccounts()[0];
@@ -936,12 +938,13 @@ const graphPost = async (token, path, body) => {
 };
 
 // 연도/월 폴더 없으면 자동 생성 후 파일 업로드
-const uploadToTeams = async (file, date) => {
+const uploadToTeams = async (file, date, dev=false) => {
+  const T = teamsTarget(dev);
   const token = await getGraphToken();
   console.log("[Teams] 토큰 획득 성공");
 
-  const teamId    = TEAMS_TEAM_ID;
-  const channelId = TEAMS_CHANNEL_ID;
+  const teamId    = T.teamId;
+  const channelId = T.channelId;
 
   // 1. 채널 전용 filesFolder 가져오기
   // /teams/{teamId}/channels/{channelId}/filesFolder 는
@@ -1014,7 +1017,7 @@ const uploadToTeams = async (file, date) => {
   console.log("[Teams] 업로드 완료:", uploaded.webUrl);
   console.log("[Teams] 실제 저장 경로:", uploaded.parentReference?.path);
 
-  const uploadPath = `${TEAMS_CHANNEL_NAME} › ${year} › ${month}`;
+  const uploadPath = `${dev ? "신사업추진 › " : ""}${T.channelName} › ${year} › ${month}`;
 
   return {
     name:       uploaded.name,
@@ -1062,7 +1065,7 @@ function ActivityBody({ a, size=14, showRequest=true, showNext=true }) {
 }
 
 // ─── Activity Modal (Teams 업로드 포함) ──────────────────────────────────────
-function ActivityModal({ act, onSave, onClose }) {
+function ActivityModal({ act, onSave, onClose, dev=false }) {
   const [f,         sF]       = useState(act||{date:today(),type:"방문미팅",content:"",clientRequest:"",by:""});
   const [teamsFile,    setTF]    = useState(null);
   const [uploading,    setUL]    = useState(false);
@@ -1087,7 +1090,7 @@ function ActivityModal({ act, onSave, onClose }) {
     if (!teamsFile) return;
     setUL(true); setUE("");
     try {
-      const result = await uploadToTeams(teamsFile, f.date);
+      const result = await uploadToTeams(teamsFile, f.date, dev);
       setUR(result);
       setTF(null);
     } catch(e) {
@@ -1194,7 +1197,7 @@ function ActivityModal({ act, onSave, onClose }) {
 
             {/* 업로드 경로 안내 */}
             <div style={{ fontSize:12, color:C.textDim, marginTop:8, textAlign:"center" }}>
-              저장 위치: {TEAMS_CHANNEL_NAME} › {new Date(f.date||today()).getFullYear()} › {String(new Date(f.date||today()).getMonth()+1).padStart(2,"0")}월
+              저장 위치: {dev ? `${teamsTarget(true).teamName} › ` : ""}{teamsTarget(dev).channelName} › {new Date(f.date||today()).getFullYear()} › {String(new Date(f.date||today()).getMonth()+1).padStart(2,"0")}월
             </div>
             {/* 에러 */}
             {uploadErr && (
@@ -2046,7 +2049,7 @@ function OppDetail({ opp, clients, onUpdate, onBack, actions, onUpdateActions, o
       />
     )}
 
-    {actModal&&actModal!=="addAction"&&!actModal._editAction&&<ActivityModal act={actModal==="new"?null:actModal} onSave={saveAct} onClose={()=>setAM(null)}/>}
+    {actModal&&actModal!=="addAction"&&!actModal._editAction&&<ActivityModal act={actModal==="new"?null:actModal} onSave={saveAct} onClose={()=>setAM(null)} dev={isDev(opp)}/>}
     {(actModal==="addAction"||actModal?._editAction)&&<ActionForm
       action={actModal._editAction ? actModal : null}
       defaultOppId={opp.id}
