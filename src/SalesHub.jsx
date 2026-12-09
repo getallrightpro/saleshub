@@ -151,6 +151,44 @@ const GLOBAL_A11Y_CSS = (accent) => `
   /* 한글은 글자 단위가 아니라 단어(띄어쓰기) 단위로 줄바꿈, 너무 긴 단어만 예외적으로 끊음 */
   *, *::before, *::after { word-break: keep-all; overflow-wrap: break-word; }
   @media (max-width: 1500px) { .sh-date { display: none !important; } }
+  /* ── 모바일(폰) 화면: 전체 기능을 그대로 쓰되 레이아웃만 세로로 재배치 ── */
+  html, body { -webkit-text-size-adjust: 100%; }
+  @media (max-width: 820px) {
+    .sh-nav { padding: 0 10px !important; }
+    .sh-nav-in { flex-wrap: wrap !important; }
+    .sh-logo { order: 1; margin-right: 8px !important; padding: 10px 0 !important; }
+    .sh-nav-right { order: 2; flex: 1 1 0; min-width: 0; justify-content: flex-end; gap: 6px !important; }
+    .sh-tabs { order: 3; width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; border-top: 1px solid ${"${C_BORDER}"}; }
+    .sh-tabs::-webkit-scrollbar { display: none; }
+    .sh-tabs button { padding: 12px 14px !important; flex-shrink: 0; }
+    .sh-search { width: 100% !important; max-width: 150px; min-width: 0; }
+    .sh-hide-m { display: none !important; }
+    .sh-main { padding: 14px 12px 110px !important; }
+    /* KPI/카드 그리드 → 2열, 2분할 → 1열 */
+    [style*="repeat(4,"], [style*="repeat(5,"], [style*="repeat(6,"] { grid-template-columns: repeat(2, minmax(0,1fr)) !important; }
+    [style*="repeat(3,"] { grid-template-columns: repeat(2, minmax(0,1fr)) !important; }
+    [style*="grid-template-columns: 1fr 1fr;"], [style*="grid-template-columns: 1fr 1fr 1fr;"], [style*="grid-template-columns: 1fr 1fr 1fr 1fr;"] { grid-template-columns: minmax(0,1fr) !important; }
+    /* 표 형태(열 너비 지정) 그리드는 가로 스크롤 */
+    .sh-tabbar { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+    .sh-tabbar::-webkit-scrollbar { display: none; }
+    .sh-tabbar button { flex-shrink: 0; white-space: nowrap; }
+    .sh-hscroll { overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+    .sh-hscroll::-webkit-scrollbar { display: none; }
+    .sh-stepper { min-width: 520px; }
+    .sh-wrap { flex-wrap: wrap !important; }
+    .sh-arow { flex-wrap: wrap !important; gap: 8px 12px !important; }
+    .sh-acontent { flex: 1 1 calc(100% - 44px) !important; min-width: 180px !important; }
+    .sh-main div[style*="flex-shrink: 0"][style*="display: flex"] { flex-shrink: 1 !important; max-width: 100%; }
+    .sh-card { overflow-x: auto !important; -webkit-overflow-scrolling: touch; }
+    .sh-card [style*="grid-template-columns"][style*="minmax("]:not([style*="auto-fill"]):not([style*="auto-fit"]) { min-width: 780px; }
+    .sh-card [style*="grid-template-columns: 2.6fr"] { min-width: 700px; }
+    /* 한 줄에 몰린 버튼/필터는 줄바꿈 허용 */
+    .sh-main div[style*="flex-shrink: 0"][style*="display: flex"], .sh-main div[style*="justify-content: space-between"][style*="display: flex"] { flex-wrap: wrap !important; }
+    .sh-main div[style*="justify-content: space-between"][style*="display: flex"] { gap: 10px; }
+    /* 팝업/모달은 화면에 맞춤 */
+    [role="dialog"] { width: calc(100vw - 16px) !important; max-width: none !important; max-height: 92vh !important; }
+    input, select, textarea { font-size: 16px !important; }   /* iOS 입력 시 자동 확대 방지 */
+  }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
   }
@@ -332,7 +370,7 @@ function ProbBar({ value, stage }) {
 
 function Card({ children, style={}, onClick }) {
   const [h,sH] = useState(false);
-  return <div role="button" tabIndex={0} onClick={onClick} role={onClick?"button":undefined} tabIndex={onClick?0:undefined} onMouseEnter={()=>onClick&&sH(true)} onMouseLeave={()=>sH(false)} style={{
+  return <div className="sh-card" role="button" tabIndex={0} onClick={onClick} role={onClick?"button":undefined} tabIndex={onClick?0:undefined} onMouseEnter={()=>onClick&&sH(true)} onMouseLeave={()=>sH(false)} style={{
     background:C.surface, border:`1px solid ${h?C.accent:C.border}`, borderRadius:12, padding:"18px 22px",
     transition:"border-color .2s, box-shadow .2s, background .3s", cursor:onClick?"pointer":"default",
     boxShadow:h?C.shadowHover:C.shadow,
@@ -529,7 +567,7 @@ function Tooltip({ text, children }) {
 }
 
 function TabBar({ tabs, active, onChange }) {
-  return <div style={{ display:"flex", gap:0, borderBottom:`1px solid ${C.border}`, marginBottom:24 }}>
+  return <div className="sh-tabbar" style={{ display:"flex", gap:0, borderBottom:`1px solid ${C.border}`, marginBottom:24 }}>
     {tabs.map(t=><button key={t.id} onClick={()=>onChange(t.id)} style={{ padding:"10px 18px", background:"none", border:"none", cursor:"pointer", borderBottom:`2px solid ${active===t.id?C.accent:"transparent"}`, marginBottom:-1, color:active===t.id?C.accent:C.textMuted, fontWeight:active===t.id?700:500, fontSize:13, fontFamily:"inherit", whiteSpace:"nowrap" }}>
       {t.label}{t.count!=null?` (${t.count})`:""}
     </button>)}
@@ -1628,8 +1666,8 @@ function OppDetail({ opp, clients, onUpdate, onBack, actions, onUpdateActions, o
       </div>
 
       {/* Stage stepper */}
-      <div style={{ marginBottom:20 }}>
-        <div style={{ display:"flex", alignItems:"center", gap:0 }}>
+      <div className="sh-hscroll" style={{ marginBottom:20 }}>
+        <div className="sh-stepper" style={{ display:"flex", alignItems:"center", gap:0 }}>
           {ACTIVE.map((s,i)=>{
             const passed = currentIdx>i || opp.stage===wonStageOf(opp);
             const active = currentIdx===i && opp.stage!==lostStageOf(opp);
@@ -4270,12 +4308,12 @@ function Actions({ actions, clients, opps, onUpdate, onUpdateOpps, onNavigateToP
         const ov  = !a.done && isLate(a.dueDate);
         const isToday = !a.done && a.dueDate === todayStr;
         return <Card key={a.id} style={{ padding:"13px 18px", opacity:a.done?.55:1 }}>
-          <div style={{ display:"flex", alignItems:"center", gap:14 }}>
+          <div className="sh-arow" style={{ display:"flex", alignItems:"center", gap:14 }}>
             {/* Checkbox */}
             <button onClick={()=>tog(a.id)} style={{ width:22, height:22, borderRadius:6, border:`2px solid ${a.done?C.green:ov?C.red:C.border}`, background:a.done?C.green:"transparent", cursor:"pointer", flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center", color:"#fff", fontSize:12 }}>{a.done?"✓":""}</button>
 
             {/* Title + sub */}
-            <div style={{ flex:1, minWidth:0 }}>
+            <div className="sh-acontent" style={{ flex:1, minWidth:0 }}>
               <div style={{ fontSize:14, color:a.done?C.textMuted:C.text, textDecoration:a.done?"line-through":"none", marginBottom:2 }}>{a.title}</div>
               <div style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap" }}>
                 <span style={{ fontSize:12, fontWeight:700, color:cat.color, background:`${cat.color}18`, padding:"1px 9px", borderRadius:6 }}>{cat.icon} {cat.label}</span>
@@ -4413,7 +4451,7 @@ function WeeklyReport({ opps, devOpps=[], actions, meetings, clients, db, onNavi
     </div>
 
     {/* 사업부 필터 */}
-    <div style={{ display:"flex", gap:8, alignItems:"center", marginBottom:20, padding:"10px 14px", background:C.surfaceUp, borderRadius:10, border:`1px solid ${C.border}` }}>
+    <div className="sh-wrap" style={{ display:"flex", gap:8, alignItems:"center", marginBottom:20, padding:"10px 14px", background:C.surfaceUp, borderRadius:10, border:`1px solid ${C.border}` }}>
       <span style={{ fontSize:12, color:C.textMuted, fontWeight:700, letterSpacing:".06em", textTransform:"uppercase", marginRight:4 }}>사업부</span>
       {[{ id:"전체", color:C.accent }, ...BUSINESS_UNITS].map(bu=>{
         const isSelected = buFilter === bu.id;
@@ -5030,9 +5068,9 @@ function QuarterlyTracker({ opps, clients, goals, onUpdateGoals, onEditRevDate }
           <h2 style={{ margin:0, fontSize:20, fontWeight:800, color:C.text }}>분기별 목표 & 실적</h2>
           <p style={{ margin:"4px 0 0", fontSize:13, color:C.textMuted }}>분기 목표 설정 · 파이프라인 매출 일정 관리 · 달성률 트래킹</p>
         </div>
-        <div style={{ display:"flex", gap:10, alignItems:"center" }}>
+        <div className="sh-wrap" style={{ display:"flex", gap:10, alignItems:"center", minWidth:0 }}>
           {/* Year selector */}
-          <div style={{ display:"flex", background:C.surface, border:`1px solid ${C.border}`, borderRadius:8, overflow:"hidden" }}>
+          <div style={{ display:"flex", maxWidth:"100%", overflowX:"auto", background:C.surface, border:`1px solid ${C.border}`, borderRadius:8, overflow:"hidden" }}>
             {years.map(y => (
               <button key={y} onClick={() => setYear(y)} style={{ padding:"8px 18px", background:year===y?C.accent:"transparent", color:year===y?"#fff":C.textMuted, border:"none", cursor:"pointer", fontSize:13, fontWeight:600, fontFamily:"inherit" }}>{y}년</button>
             ))}
@@ -5301,7 +5339,7 @@ function GlobalSearch({ opps, clients, actions, onNavigate }) {
   };
 
   return (
-    <div style={{ position:"relative", width:260 }}>
+    <div className="sh-search" style={{ position:"relative", width:260 }}>
       {/* Search input */}
       <div style={{ display:"flex", alignItems:"center", gap:8, background:focused?C.surface:C.surfaceUp, border:`1px solid ${focused?C.accent:C.border}`, borderRadius:8, padding:"7px 12px", transition:"border-color .15s, background .15s" }}>
         <span style={{ fontSize:13, color:C.textMuted, flexShrink:0 }}>🔍</span>
@@ -5441,268 +5479,6 @@ function MobileLogModal({ opps, onSave, onClose }) {
   );
 }
 
-function MobileApp({ opps, onUpdateOpps, actions, onUpdateActions, clients, db }) {
-  const [mTab, setMTab]   = useState("actions"); // actions | pipeline | contacts
-  const [logModal, setLM] = useState(false);
-  const [search, setSearch] = useState("");
-  const [dateF, setDateF]   = useState("오늘"); // 오늘 | 이번주 | 전체
-
-  const todayStr = today();
-  const weekEnd  = (() => { const d=new Date(); d.setDate(d.getDate()+(7-d.getDay())); return localDate(d); })();
-
-  // Actions filtered
-  const filteredActs = actions
-    .filter(a => !a.done)
-    .filter(a => {
-      if (dateF==="오늘")   return a.dueDate === todayStr;
-      if (dateF==="이번주") return a.dueDate >= todayStr && a.dueDate <= weekEnd;
-      return true;
-    })
-    .sort((a,b)=>({높음:0,중간:1,낮음:2}[a.priority]||0)-({높음:0,중간:1,낮음:2}[b.priority]||0));
-
-  // Toggle action done + auto-log
-  const toggleAction = (id) => {
-    const act = actions.find(a=>a.id===id);
-    if (!act) return;
-    onUpdateActions(prev=>prev.map(a=>a.id===id?{...a,done:true}:a));
-    if (act.oppId) {
-      const entry = { id:uid(), date:todayStr, type:"액션완료", content:`[액션 완료] ${act.title}`, by:act.owner||"—" };
-      onUpdateOpps(prev=>prev.map(o=>o.id===act.oppId?{...o,activities:[entry,...(o.activities||[])]}:o));
-    }
-  };
-
-  // Save activity log
-  const saveLog = (oppId, entry) => {
-    onUpdateOpps(prev=>prev.map(o=>o.id===oppId?{...o,activities:[entry,...(o.activities||[])]}:o));
-  };
-
-  // Contacts search
-  const allContacts = clients.flatMap(cl => {
-    const d = db[cl.id]||{contacts:[]};
-    return d.contacts.map(c=>({...c, clientName:cl.name, clientIndustry:cl.industry}));
-  }).filter(c => !search || c.name.includes(search) || c.clientName.includes(search) || (c.title||"").includes(search));
-
-  // Pipeline top deals
-  const activeOpps = opps
-    .filter(o=>o.stage!=="손실"&&o.stage!=="수주확정")
-    .sort((a,b)=>b.value*b.probability/100 - a.value*a.probability/100);
-  const wonOpps = opps.filter(o=>o.stage==="수주확정");
-
-  const lateCount  = actions.filter(a=>!a.done&&isLate(a.dueDate)).length;
-  const todayCount = actions.filter(a=>!a.done&&a.dueDate===todayStr).length;
-
-  const tabItems = [
-    { id:"actionsTab",label:"액션",    icon:"✓" },
-    { id:"pipeline",  label:"파이프라인", icon:"◉" },
-    { id:"contacts",  label:"연락처",  icon:"👤" },
-  ];
-
-  return (
-    <div style={{ minHeight:"100vh", background:MC.bg, fontFamily:"'DM Sans','Pretendard','Apple SD Gothic Neo',sans-serif", color:MC.text, paddingBottom:80 }}>
-
-      {/* Mobile Header */}
-      <div style={{ background:MC.surface, borderBottom:`1px solid ${MC.border}`, padding:"14px 20px", position:"sticky", top:0, zIndex:100, display:"flex", justifyContent:"space-between", alignItems:"center" }}>
-        <div style={{ display:"flex", alignItems:"center", gap:8 }}>
-          <div style={{ width:28, height:28, borderRadius:7, background:MC.accent, display:"flex", alignItems:"center", justifyContent:"center" }}>
-            <span style={{ fontSize:12, fontWeight:900, color:"#fff" }}>S</span>
-          </div>
-          <div>
-            <div style={{ fontSize:14, fontWeight:800, color:MC.text, letterSpacing:"-.02em" }}>SalesHub</div>
-            <div style={{ fontSize:9, color:MC.textMuted, letterSpacing:".08em", textTransform:"uppercase" }}>Kangwon Energy</div>
-          </div>
-        </div>
-        <div style={{ fontSize:12, color:MC.textMuted }}>{new Date().toLocaleDateString("ko-KR",{month:"short",day:"numeric",weekday:"short"})}</div>
-      </div>
-
-      {/* Content */}
-      <div style={{ padding:"16px 16px 0" }}>
-
-        {/* ── 액션 탭 ── */}
-        {mTab==="actions" && <div>
-          {/* Quick stats */}
-          <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10, marginBottom:16 }}>
-            {[
-              { label:"오늘 마감",  val:todayCount,  color:todayCount>0?MC.yellow:MC.textMuted, bg:todayCount>0?MC.yellowSoft:"transparent" },
-              { label:"기한 초과",  val:lateCount,   color:lateCount>0?MC.red:MC.textMuted,    bg:lateCount>0?MC.redSoft:"transparent"    },
-            ].map(s=>(
-              <div key={s.label} style={{ background:MC.surface, border:`1px solid ${s.color}30`, borderRadius:12, padding:"14px 16px" }}>
-                <div style={{ fontSize:12, color:MC.textMuted, fontWeight:600, marginBottom:4 }}>{s.label}</div>
-                <div style={{ fontSize:28, fontWeight:900, color:s.color }}>{s.val}</div>
-              </div>
-            ))}
-          </div>
-
-          {/* Date filter pills */}
-          <div style={{ display:"flex", gap:8, marginBottom:16 }}>
-            {["오늘","이번주","전체"].map(f=>(
-              <button key={f} onClick={()=>setDateF(f)} style={{ padding:"7px 16px", borderRadius:20, border:`1px solid ${dateF===f?MC.accent:MC.border}`, background:dateF===f?MC.accentSoft:"transparent", color:dateF===f?MC.accent:MC.textMuted, fontSize:13, fontWeight:600, cursor:"pointer" }}>{f}</button>
-            ))}
-          </div>
-
-          {/* Action list */}
-          {filteredActs.length === 0 && (
-            <div style={{ textAlign:"center", padding:"48px 0", color:MC.textMuted }}>
-              <div style={{ fontSize:36, marginBottom:8 }}>✓</div>
-              <div style={{ fontSize:15, fontWeight:600, color:MC.text }}>모든 액션 완료!</div>
-            </div>
-          )}
-          <div style={{ display:"grid", gap:10 }}>
-            {filteredActs.map(a=>{
-              const opp = opps.find(o=>o.id===a.oppId)||{};
-              const ov  = isLate(a.dueDate);
-              const priColor = PRI_CFG[a.priority]||MC.textMuted;
-              return (
-                <div key={a.id} style={{ background:MC.surface, border:`1px solid ${ov?MC.red+"40":MC.border}`, borderRadius:14, padding:"14px 16px", display:"flex", gap:14, alignItems:"flex-start" }}>
-                  {/* Check button */}
-                  <button onClick={()=>toggleAction(a.id)} style={{ width:26, height:26, borderRadius:8, border:`2px solid ${MC.border}`, background:"transparent", cursor:"pointer", flexShrink:0, marginTop:2, display:"flex", alignItems:"center", justifyContent:"center" }}/>
-                  <div style={{ flex:1, minWidth:0 }}>
-                    <div style={{ fontSize:15, fontWeight:600, color:MC.text, marginBottom:4 }}>{a.title}</div>
-                    <div style={{ fontSize:12, color:MC.textMuted, marginBottom:8 }}>{opp.name||"—"} · {a.owner}</div>
-                    <div style={{ display:"flex", gap:8, alignItems:"center" }}>
-                      <span style={{ fontSize:12, background:`${priColor}18`, color:priColor, padding:"2px 9px", borderRadius:10, fontWeight:700 }}>{a.priority}</span>
-                      <span style={{ fontSize:12, color:ov?MC.red:MC.textMuted, fontWeight:ov?700:400 }}>{ov?"⚠ ":""}{a.dueDate}</span>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>}
-
-        {/* ── 파이프라인 탭 ── */}
-        {mTab==="pipeline" && <div>
-          {/* Summary pills */}
-          <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:10, marginBottom:16 }}>
-            {[
-              { label:"활성 딜",  val:activeOpps.length,  color:MC.accent  },
-              { label:"수주확정", val:wonOpps.length,     color:MC.green   },
-              { label:"파이프라인", val:fmt(activeOpps.reduce((s,o)=>s+o.value,0)), color:MC.text },
-            ].map(s=>(
-              <div key={s.label} style={{ background:MC.surface, border:`1px solid ${MC.border}`, borderRadius:12, padding:"12px 14px" }}>
-                <div style={{ fontSize:12, color:MC.textMuted, fontWeight:600, marginBottom:4 }}>{s.label}</div>
-                <div style={{ fontSize:18, fontWeight:900, color:s.color }}>{s.val}</div>
-              </div>
-            ))}
-          </div>
-
-          {/* Deal list */}
-          <div style={{ display:"grid", gap:10 }}>
-            {activeOpps.map(o=>{
-              const cl = clients.find(c=>c.id===o.accountId)||{};
-              const s  = STAGE_MAP[o.stage]||{};
-              const late = isLate(o.nextStepDate);
-              return (
-                <div key={o.id} style={{ background:MC.surface, border:`1px solid ${MC.border}`, borderRadius:14, padding:"16px" }}>
-                  <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:10 }}>
-                    <div style={{ flex:1, minWidth:0 }}>
-                      <div style={{ fontSize:14, fontWeight:700, color:MC.text, marginBottom:2 }}>{o.name}</div>
-                      <div style={{ fontSize:12, color:MC.textMuted }}>{cl.name} · {o.owner}</div>
-                    </div>
-                    <div style={{ textAlign:"right", flexShrink:0, marginLeft:12 }}>
-                      <div style={{ fontSize:16, fontWeight:900, color:s.color }}>{fmt(o.value)}</div>
-                      <div style={{ fontSize:12, color:MC.textMuted }}>{o.probability}%</div>
-                    </div>
-                  </div>
-                  <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center" }}>
-                    <span style={{ display:"inline-flex", alignItems:"center", gap:5, padding:"3px 10px", borderRadius:20, fontSize:12, fontWeight:700, color:s.color, background:`${s.color}15` }}>
-                      <span style={{ width:5, height:5, borderRadius:"50%", background:s.color }}/>{o.stage}
-                    </span>
-                    {o.nextStep && (
-                      <div style={{ fontSize:12, color:late?MC.red:MC.textMuted, maxWidth:160, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", textAlign:"right" }}>
-                        {late?"⚠ ":""}{o.nextStep}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-            {activeOpps.length===0&&<div style={{ textAlign:"center", padding:"48px 0", color:MC.textMuted }}>활성 딜이 없습니다</div>}
-          </div>
-        </div>}
-
-        {/* ── 연락처 탭 ── */}
-        {mTab==="contacts" && <div>
-          {/* Search */}
-          <div style={{ display:"flex", alignItems:"center", gap:10, background:MC.surface, border:`1px solid ${MC.border}`, borderRadius:12, padding:"12px 16px", marginBottom:16 }}>
-            <span style={{ fontSize:16, color:MC.textMuted }}>🔍</span>
-            <input
-              value={search} onChange={e=>setSearch(e.target.value)}
-              placeholder="이름, 고객사, 직책 검색..."
-              style={{ background:"none", border:"none", outline:"none", fontSize:15, color:MC.text, width:"100%", fontFamily:"inherit" }}
-            />
-            {search&&<button onClick={()=>setSearch("")} style={{ background:"none", border:"none", color:MC.textMuted, fontSize:16, cursor:"pointer", padding:0 }} aria-label="닫기">✕</button>}
-          </div>
-
-          {/* Contact list */}
-          <div style={{ display:"grid", gap:10 }}>
-            {allContacts.length===0&&<div style={{ textAlign:"center", padding:"48px 0", color:MC.textMuted }}>{search?"검색 결과 없음":"등록된 담당자가 없습니다"}</div>}
-            {allContacts.map((c,i)=>{
-              const iColor = INFLUENCE_COLOR[c.influence||"검토자"]||MC.textMuted;
-              return (
-                <div key={`${c.id}-${i}`} style={{ background:MC.surface, border:`1px solid ${MC.border}`, borderRadius:14, padding:"16px" }}>
-                  <div style={{ display:"flex", gap:12, alignItems:"center", marginBottom:10 }}>
-                    <div style={{ width:44, height:44, borderRadius:"50%", background:`${iColor}18`, display:"flex", alignItems:"center", justifyContent:"center", fontSize:18, fontWeight:800, color:iColor, flexShrink:0 }}>{c.name[0]}</div>
-                    <div style={{ flex:1, minWidth:0 }}>
-                      <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:2 }}>
-                        <span style={{ fontSize:15, fontWeight:700, color:MC.text }}>{c.name}</span>
-                        {c.primary&&<span style={{ fontSize:12, background:MC.accentSoft, color:MC.accent, padding:"1px 7px", borderRadius:8, fontWeight:700 }}>주담당</span>}
-                      </div>
-                      <div style={{ fontSize:12, color:MC.textMuted }}>{c.title} · {c.clientName}</div>
-                    </div>
-                  </div>
-                  <div style={{ display:"flex", gap:10, paddingTop:10, borderTop:`1px solid ${MC.border}` }}>
-                    {c.phone&&(
-                      <a href={`tel:${c.phone}`} style={{ flex:1, display:"flex", alignItems:"center", justifyContent:"center", gap:6, padding:"10px", background:MC.accentSoft, borderRadius:10, textDecoration:"none", color:MC.accent, fontSize:13, fontWeight:600 }}>
-                        📞 전화
-                      </a>
-                    )}
-                    {c.email&&(
-                      <a href={`mailto:${c.email}`} style={{ flex:1, display:"flex", alignItems:"center", justifyContent:"center", gap:6, padding:"10px", background:`${MC.green}12`, borderRadius:10, textDecoration:"none", color:MC.green, fontSize:13, fontWeight:600 }}>
-                        ✉ 이메일
-                      </a>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>}
-      </div>
-
-      {/* FAB — 활동 기록 (액션/파이프라인 탭에서만) */}
-      {(mTab==="actions"||mTab==="pipeline") && (
-        <button onClick={()=>setLM(true)} style={{ position:"fixed", bottom:88, right:20, width:56, height:56, borderRadius:"50%", background:MC.accent, color:"#fff", border:"none", cursor:"pointer", fontSize:24, display:"flex", alignItems:"center", justifyContent:"center", boxShadow:"0 4px 16px rgba(59,111,232,.45)", zIndex:200 }}>
-          +
-        </button>
-      )}
-
-      {/* Bottom Tab Bar */}
-      <div style={{ position:"fixed", bottom:0, left:0, right:0, background:MC.surface, borderTop:`1px solid ${MC.border}`, display:"flex", zIndex:100, paddingBottom:"env(safe-area-inset-bottom, 0px)" }}>
-        {tabItems.map(t=>(
-          <button key={t.id} onClick={()=>setMTab(t.id)} style={{ flex:1, padding:"10px 0 12px", background:"none", border:"none", cursor:"pointer", display:"flex", flexDirection:"column", alignItems:"center", gap:4, fontFamily:"inherit" }}>
-            <span style={{ fontSize:20, lineHeight:1 }}>{t.icon}</span>
-            <span style={{ fontSize:12, fontWeight:mTab===t.id?700:500, color:mTab===t.id?MC.accent:MC.textMuted, letterSpacing:".02em" }}>{t.label}</span>
-            {t.id==="actions"&&actions.filter(a=>!a.done&&a.dueDate===todayStr).length>0&&(
-              <span style={{ position:"absolute", top:8, width:7, height:7, borderRadius:"50%", background:MC.red }}/>
-            )}
-          </button>
-        ))}
-      </div>
-
-      {/* Activity log modal */}
-      {logModal && <MobileLogModal opps={opps.filter(o=>o.stage!=="손실")} onSave={saveLog} onClose={()=>setLM(false)}/>}
-    </div>
-  );
-}
-function useIsMobile() {
-  const [mobile, setMobile] = useState(typeof window !== "undefined" && window.innerWidth < 768);
-  useEffect(() => {
-    const handler = () => setMobile(window.innerWidth < 768);
-    window.addEventListener("resize", handler);
-    return () => window.removeEventListener("resize", handler);
-  }, []);
-  return mobile;
-}
 
 // TABS는 함수로 — 렌더 시점에 t()를 호출해야 언어 전환이 즉시 반영됨
 const TABS = [
@@ -6289,11 +6065,11 @@ function UserMenu() {
     <div style={{ position:"relative" }}>
       <button onClick={()=>setOpen(o=>!o)} style={{ display:"flex", alignItems:"center", gap:8, background:"none", border:"none", cursor:"pointer", padding:"4px 8px", borderRadius:8 }}>
         <div style={{ width:32, height:32, borderRadius:"50%", background:C.accent, display:"flex", alignItems:"center", justifyContent:"center", fontSize:12, fontWeight:800, color:"#fff" }}>{initials}</div>
-        <div style={{ textAlign:"left" }}>
+        <div className="sh-hide-m" style={{ textAlign:"left" }}>
           <div style={{ fontSize:12, fontWeight:600, color:C.text, maxWidth:120, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{name}</div>
           <div style={{ fontSize:12, color:C.textMuted, maxWidth:120, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{email}</div>
         </div>
-        <span style={{ fontSize:12, color:C.textMuted }}>▾</span>
+        <span className="sh-hide-m" style={{ fontSize:12, color:C.textMuted }}>▾</span>
       </button>
 
       {open && <>
@@ -6489,7 +6265,6 @@ function QuickInput({ opps, clients, actions, onSaveActivity, onSaveAction }) {
 }
 
 function App() {
-  const isMobile = useIsMobile();
   const { accounts } = useMsal();
   useTheme(); // 테마 변경 시 리렌더링
 
@@ -6553,6 +6328,12 @@ function App() {
     else setOppSel(null);
   };
   const selectDevOpp = selectOpp;
+  // 휴대폰에서 데스크톱 폭(980px)으로 축소 렌더링되지 않도록 viewport 보장
+  useEffect(() => {
+    let m = document.querySelector('meta[name="viewport"]');
+    if (!m) { m = document.createElement("meta"); m.name = "viewport"; document.head.appendChild(m); }
+    if (!/width\s*=\s*device-width/.test(m.content)) m.content = "width=device-width, initial-scale=1, viewport-fit=cover";
+  }, []);
   const [pipeMode, setPipeMode] = useState("sales");   // 파이프라인 탭 내 전환: sales | dev
   const _selOpp  = oppSel ? (opps.find(o=>o.id===oppSel) || archived.find(o=>o.id===oppSel)) : null;
   const devMode  = _selOpp ? isDev(_selOpp) : pipeMode === "dev";
@@ -6619,6 +6400,8 @@ function App() {
           ...r.data,
           stage: resolveStage(r.data.stage),
           stageHistory: (r.data.stageHistory||[]).map(h=>({...h, stage:resolveStage(h.stage)})),
+          activities: r.data.activities || [],
+          files: r.data.files || [],
         })));
       if (dbRows.length)   sDb(Object.fromEntries(dbRows.map(r=>[r.id, r.data])));
       if (meetRows.length) sMt(meetRows.map(r=>r.data));
@@ -6778,10 +6561,6 @@ function App() {
     }
   };
 
-  // ── 모바일 뷰 ──
-  if (isMobile) {
-    return <MobileApp opps={salesOpps} onUpdateOpps={saveOpps} actions={actions} onUpdateActions={saveActions} clients={clients} db={db}/>;
-  }
 
   const pending   = actions.filter(a=>!a.done).length;
   const lateCount = actions.filter(a=>!a.done&&isLate(a.dueDate)).length;
@@ -6789,10 +6568,10 @@ function App() {
   const handleSearchNav = (targetTab, opp) => { if (opp) handleNavigateToPipeline(opp); else navigate(targetTab); };
 
   return <div style={{ minHeight:"100vh", background:C.bg, fontFamily:"'DM Sans','Pretendard','Apple SD Gothic Neo',sans-serif", color:C.text, transition:"background .3s, color .3s" }}>
-    <style>{GLOBAL_A11Y_CSS(C.accent)}</style>
-    <div style={{ borderBottom:`1px solid ${C.border}`, padding:"0 32px", background:C.surface, position:"sticky", top:0, zIndex:100, boxShadow:"0 1px 3px rgba(0,0,0,.06)" }}>
-      <div style={{ maxWidth:1400, margin:"0 auto", display:"flex", alignItems:"center" }}>
-        <div role="button" tabIndex={0} onClick={()=>navigate("dashboard")} style={{ padding:"14px 0", marginRight:40, display:"flex", alignItems:"center", gap:10, cursor:"pointer" }}>
+    <style>{GLOBAL_A11Y_CSS(C.accent).replace("${C_BORDER}", C.border)}</style>
+    <div className="sh-nav" style={{ borderBottom:`1px solid ${C.border}`, padding:"0 32px", background:C.surface, position:"sticky", top:0, zIndex:100, boxShadow:"0 1px 3px rgba(0,0,0,.06)" }}>
+      <div className="sh-nav-in" style={{ maxWidth:1400, margin:"0 auto", display:"flex", alignItems:"center" }}>
+        <div className="sh-logo" role="button" tabIndex={0} onClick={()=>navigate("dashboard")} style={{ padding:"14px 0", marginRight:40, display:"flex", alignItems:"center", gap:10, cursor:"pointer" }}>
           <div style={{ width:32, height:32, borderRadius:8, background:C.accent, display:"flex", alignItems:"center", justifyContent:"center" }}>
             <span style={{ fontSize:14, fontWeight:900, color:"#fff" }}>S</span>
           </div>
@@ -6801,15 +6580,17 @@ function App() {
             <div style={{ fontSize:9, color:C.textMuted, letterSpacing:".10em", textTransform:"uppercase", marginTop:-1 }}>Kangwon Energy</div>
           </div>
         </div>
+        <div className="sh-tabs" style={{ display:"flex", alignItems:"stretch" }}>
         {TABS.map(t=><button key={t.id} onClick={()=>navigate(t.id)} style={{ padding:"18px 16px", background:"none", border:"none", cursor:"pointer", borderBottom:`2px solid ${tab===t.id?C.accent:"transparent"}`, color:tab===t.id?C.accent:C.textMuted, fontWeight:tab===t.id?700:500, fontSize:13, display:"flex", alignItems:"center", gap:6, transition:"color .15s", fontFamily:"inherit", whiteSpace:"nowrap", flexShrink:0 }}>
           <span style={{ fontSize:12 }}>{t.icon}</span>{t.label}
           {t.id==="actions"&&pending>0&&<span style={{ background:lateCount>0?C.red:C.accent, color:"#fff", borderRadius:10, padding:"1px 7px", fontSize:12, fontWeight:800 }}>{pending}</span>}
         </button>)}
-        <div style={{ marginLeft:"auto", display:"flex", alignItems:"center", gap:12, whiteSpace:"nowrap", flexShrink:0 }}>
+        </div>
+        <div className="sh-nav-right" style={{ marginLeft:"auto", display:"flex", alignItems:"center", gap:12, whiteSpace:"nowrap", flexShrink:0 }}>
           {/* 알림 센터 */}
           <NotificationCenter opps={opps} actions={actions} clients={clients} onNavigateToPipeline={handleNavigateToPipeline}/>
           {/* DB status indicator */}
-          {!dbReady && <span style={{ fontSize:12, color:C.textMuted, display:"flex", alignItems:"center", gap:5 }}>
+          {!dbReady && <span className="sh-hide-m" style={{ fontSize:12, color:C.textMuted, display:"flex", alignItems:"center", gap:5 }}>
             <span style={{ width:6, height:6, borderRadius:"50%", background:C.yellow, display:"inline-block" }}/>데이터 로딩 중...
           </span>}
           {dbReady && dbError && (
@@ -6824,10 +6605,10 @@ function App() {
               <button onClick={retrySave} style={{ background:C.red, color:C.btnText, border:"none", borderRadius:6, padding:"3px 10px", fontSize:12, fontWeight:700, cursor:"pointer", fontFamily:"inherit" }}>다시 시도</button>
             </span>
           )}
-          {dbReady && !dbError && saveFail === 0 && saving && <span style={{ fontSize:12, color:C.textMuted, display:"flex", alignItems:"center", gap:5 }}>
+          {dbReady && !dbError && saveFail === 0 && saving && <span className="sh-hide-m" style={{ fontSize:12, color:C.textMuted, display:"flex", alignItems:"center", gap:5 }}>
             <span style={{ width:6, height:6, borderRadius:"50%", background:C.accent, display:"inline-block" }}/>저장 중...
           </span>}
-          {dbReady && !dbError && saveFail === 0 && !saving && <span style={{ fontSize:12, color:C.green, display:"flex", alignItems:"center", gap:5 }}>
+          {dbReady && !dbError && saveFail === 0 && !saving && <span className="sh-hide-m" style={{ fontSize:12, color:C.green, display:"flex", alignItems:"center", gap:5 }}>
             <span style={{ width:6, height:6, borderRadius:"50%", background:C.green, display:"inline-block" }}/>저장됨
           </span>}
           <GlobalSearch opps={opps} clients={clients} actions={actions} onNavigate={handleSearchNav}/>
@@ -6838,7 +6619,7 @@ function App() {
       </div>
     </div>
 
-    <div style={{ maxWidth:1400, margin:"0 auto", padding:"28px 32px 110px" }}>
+    <div className="sh-main" style={{ maxWidth:1400, margin:"0 auto", padding:"28px 32px 110px" }}>
       <div style={{ display:tab==="dashboard"?"block":"none" }}><Dashboard opps={salesOpps} devOpps={devOpps} actions={actions} meetings={meetings} clients={clients} db={db} onNavigateToPipeline={handleNavigateToPipeline} onNavigateToClient={handleNavigateToClient}/></div>
       {tab==="pipeline" && <div>
         {!oppSel && <div style={{ display:"flex", alignItems:"center", gap:12, marginBottom:16 }}>
